@@ -11,7 +11,7 @@ const channels = computed(() => {
   return [
     { icon: 'chat', label: 'WhatsApp', value: 'Chat with the trade desk', href: c.whatsapp, external: true },
     { icon: 'mail', label: 'Email', value: c.email, href: `mailto:${c.email}` },
-    { icon: 'phone', label: 'Phone', value: c.phone, href: `tel:${c.phone.replace(/\s/g, '')}` },
+    { icon: 'phone', label: 'Phone', value: c.phone, href: telLink(c.phone) },
     { icon: 'clock', label: 'Hours', value: c.hours },
   ].filter((x) => x.value)
 })

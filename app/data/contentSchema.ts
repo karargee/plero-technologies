@@ -82,7 +82,13 @@ export const contentSections: ContentSection[] = [
         label: 'Contact',
         type: 'group',
         fields: [
-          { key: 'whatsapp', label: 'WhatsApp link', type: 'url', hint: 'Format: https://wa.me/234XXXXXXXXXX (country code, no + or spaces)', placeholder: 'https://wa.me/2348012345678' },
+          {
+            key: 'whatsapp',
+            label: 'WhatsApp link',
+            type: 'url',
+            hint: 'Either your WhatsApp Business message link (https://wa.me/message/…) or https://wa.me/234XXXXXXXXXX. The number style also pre-fills customers’ quotes.',
+            placeholder: 'https://wa.me/message/EXZ7TE3FOMCCP1',
+          },
           { key: 'phone', label: 'Phone number', type: 'text', placeholder: '+234 801 234 5678' },
           { key: 'email', label: 'Email', type: 'email' },
           { key: 'address', label: 'Address / city', type: 'text' },

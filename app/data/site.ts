@@ -10,11 +10,11 @@ export const site = {
     'Deriv deposits & withdrawals, USDT, Airtm USD and China supplier payments — all in Naira, fast and from a real person.',
   currency: { code: 'NGN', symbol: '₦' },
   contact: {
-    email: 'support@plerotechnologies.com', // TODO: real support email
-    phone: '+234 800 000 0000', // TODO: real phone number
-    whatsapp: 'https://wa.me/2348000000000', // TODO: real WhatsApp link (wa.me/<country code + number>)
-    address: 'Lagos, Nigeria', // TODO: real address
-    hours: 'Every day, 8:00am – 11:00pm',
+    email: 'plerotechnologies@gmail.com',
+    phone: '0814 324 8599',
+    whatsapp: 'https://wa.me/message/EXZ7TE3FOMCCP1',
+    address: 'Jos, Nigeria',
+    hours: 'Every day, 6:00am – 11:00pm',
   },
   /**
    * Company registration — shown in the footer, About page and Plero Pay pages.

@@ -16,7 +16,7 @@ const payout = computed(() => {
 })
 const whatsappHref = computed(() => {
   const text = `Hi Plero, I'd like to sell a $${amount.value ?? 0} ${card.value.name} gift card.`
-  return `${site.value.contact.whatsapp}?text=${encodeURIComponent(text)}`
+  return whatsappLink(site.value.contact.whatsapp, text)
 })
 </script>
 

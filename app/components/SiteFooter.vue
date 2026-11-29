@@ -36,7 +36,7 @@ const year = new Date().getFullYear()
         <h4>Contact</h4>
         <ul>
           <li><a :href="`mailto:${site.contact.email}`">{{ site.contact.email }}</a></li>
-          <li><a :href="`tel:${site.contact.phone.replace(/\s/g, '')}`">{{ site.contact.phone }}</a></li>
+          <li><a :href="telLink(site.contact.phone)">{{ site.contact.phone }}</a></li>
           <li><a :href="site.contact.whatsapp" target="_blank" rel="noopener">WhatsApp</a></li>
           <li>{{ site.contact.address }}</li>
         </ul>

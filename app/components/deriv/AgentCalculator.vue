@@ -18,7 +18,7 @@ const whatsappHref = computed(() => {
     type.value === 'deposit'
       ? `Hi Plero, I want to deposit $${amount.value ?? 0} to my Deriv account. My Deriv ID (CR number) is: `
       : `Hi Plero, I have withdrawn $${amount.value ?? 0} from Deriv to you. My bank details are: `
-  return `${site.value.contact.whatsapp}?text=${encodeURIComponent(text)}`
+  return whatsappLink(site.value.contact.whatsapp, text)
 })
 </script>
 

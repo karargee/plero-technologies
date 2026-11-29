@@ -1,6 +1,6 @@
 <script setup lang="ts">
 const { site } = useContent()
-const href = computed(() => `${site.value.contact.whatsapp}?text=${encodeURIComponent('Hi Plero, I need help with ')}`)
+const href = computed(() => whatsappLink(site.value.contact.whatsapp, 'Hi Plero, I need help with '))
 </script>
 
 <template>

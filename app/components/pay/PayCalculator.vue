@@ -53,7 +53,7 @@ const whatsappHref = computed(() => {
   if (s.kind === 'supplier') text = `Hi Plero Pay, I want to pay a supplier in China: ¥${a} via ${method.value}. Quote: ${formatMoney(total.value)}.`
   else if (s.id === 'usdt') text = `Hi Plero Pay, I want to ${side.value} ${a} USDT (${network.value}). Quote: ${formatMoney(total.value)}.`
   else text = `Hi Plero Pay, I want to ${side.value} $${a} Airtm USD. Quote: ${formatMoney(total.value)}.`
-  return `${site.value.contact.whatsapp}?text=${encodeURIComponent(text)}`
+  return whatsappLink(site.value.contact.whatsapp, text)
 })
 </script>
 
