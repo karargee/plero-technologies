@@ -9,7 +9,17 @@ export function useContent() {
     return computed(() => mergeContent(contentDefaults[key], state.value?.content?.[key]) as (typeof contentDefaults)[K])
   }
 
-  const settings = doc('settings')
+  // Old placeholder contact values (from before the real details were added) are treated as
+  // "not set", so the real defaults show even if a saved copy still contains them.
+  const PLACEHOLDERS = new Set(['support@plerotechnologies.com', '+234 800 000 0000', 'https://wa.me/2348000000000'])
+  const settingsRaw = doc('settings')
+  const settings = computed(() => {
+    const s = settingsRaw.value
+    const c = { ...s.contact }
+    const def = contentDefaults.settings.contact
+    for (const k of ['email', 'phone', 'whatsapp'] as const) if (!c[k] || PLACEHOLDERS.has(c[k])) c[k] = def[k]
+    return { ...s, contact: c }
+  })
   const announcement = doc('announcement')
   const home = doc('home')
   const pages = doc('pages')
