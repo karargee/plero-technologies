@@ -30,6 +30,23 @@ export function readScale(axis, height) {
   return { top: first.price + first.y * perPixel, bottom: first.price - (height - first.y) * perPixel };
 }
 
+// Professionals pass on trades that pay too little for the risk, so those are never shown.
+export const MIN_REWARD = 1.5;
+
+// A plain list of what a careful trader checks, worked out here and not by the AI.
+export function proChecks(setup, analysis, checks, readings) {
+  const best = setup.plan ? setup.plan.targets.at(-1).r : 0;
+  const way = setup.direction === 'long' ? 'up' : 'down';
+  const known = readings.filter((r) => r.trend === 'up' || r.trend === 'down');
+  return [
+    { ok: analysis.bias === (setup.direction === 'long' ? 'bullish' : 'bearish'), text: 'Goes with the overall direction of the chart' },
+    { ok: checks.find((c) => c.strategy_id === setup.strategy_id)?.fit === 'strong', text: 'All the conditions of the method are met' },
+    { ok: best >= 2, text: 'Can win at least twice what it risks' },
+    { ok: known.length > 1 && known.every((r) => r.trend === way), text: 'Two or more timeframes agree' },
+    { ok: analysis.confidence === 'high', text: 'The chart gives a clear reading' },
+  ];
+}
+
 // heights: the pixel height of each screenshot, in the order they were sent.
 export function finishAnalysis(raw, heights) {
   const seen = new Map();
@@ -52,6 +69,9 @@ export function finishAnalysis(raw, heights) {
       ...rest,
       image: heights[image - 1] ? image - 1 : 0,
       plan: buildPlan(rest.direction, entry, stop, targets),
-    }));
+    }))
+    .filter((s) => !s.plan || s.plan.targets.at(-1).r >= MIN_REWARD)
+    .map((s) => ({ ...s, pro: proChecks(s, raw, checks, readings) }))
+    .sort((a, b) => b.pro.filter((c) => c.ok).length - a.pro.filter((c) => c.ok).length);
   return { ...raw, checks, readings, setups: raw.is_chart ? setups : [] };
 }

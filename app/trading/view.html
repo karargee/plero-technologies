@@ -57,7 +57,14 @@
     <div class="bar">
       <input type="search" id="find" aria-label="Search strategies" placeholder="Search by name, trader or idea">
       <div class="seg" id="filters" role="group" aria-label="Strategy type"></div>
+      <label class="pick">I trade <select id="marketFilter"><option value="">any market</option></select></label>
     </div>
+    <details class="panel rules">
+      <summary>Professional money rules to use with every strategy</summary>
+      <p>No strategy wins every time. These rules are how professionals stay in the game when they lose.</p>
+      <ol id="proRules"></ol>
+    </details>
+    <p class="hint" id="marketNote" hidden></p>
     <p class="hint">Every screenshot is checked against these <span id="count"></span> methods. Open one for its rules and where it fails.</p>
     <div class="library" id="library"></div>
     <p id="noMatch" hidden>No strategy matches that search.</p>

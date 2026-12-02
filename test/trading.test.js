@@ -5,7 +5,7 @@ import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { spawn } from 'node:child_process';
-import { strategies, strategyIds } from '../shared/trading/strategies.js';
+import { strategies, strategyIds, marketNames, marketsFor } from '../shared/trading/strategies.js';
 import { buildPlan, finishAnalysis, readScale } from '../shared/trading/plan.js';
 import { newTrade, closeTrade, summary, toCsv, fromCsv, merge } from '../shared/trading/journal.js';
 import { fromDeriv, fromTwelveData, groupDeriv } from '../server/trading/market.js';
@@ -73,6 +73,7 @@ test('every library diagram has its stop and target on the correct sides', () =>
   for (const { id, diagram: d, by, origin } of strategies) {
     assert.ok(buildPlan(d.side, d.e, d.s, [d.t]), id);
     assert.ok(by && origin, id);
+    assert.ok(marketsFor(id).length && marketsFor(id).every((m) => marketNames[m]), id);
   }
 });
 
@@ -318,4 +319,13 @@ test('Gemini: a busy or muddled model is skipped, and no lines are placed on upl
     google.closeAllConnections();
   }
   assert.ok(gemini.closedIn('GB') && gemini.closedIn('de') && !gemini.closedIn('NG') && !gemini.closedIn(undefined));
+});
+
+test('ideas that pay too little are dropped, and the checks are worked out from the analysis', () => {
+  const [setup] = answer.setups;
+  const poor = { ...setup, targets: [90] }; // wins 10 for a risk of 10
+  const out = finishAnalysis({ ...answer, confidence: 'high', setups: [poor, setup] }, [100]);
+  assert.equal(out.setups.length, 1);
+  // With the trend, not a strong fit, 3 to 1, only one timeframe, clear chart.
+  assert.deepEqual(out.setups[0].pro.map((c) => c.ok), [true, false, true, false, true]);
 });

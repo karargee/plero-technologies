@@ -78,6 +78,10 @@ function setupRow(s, market, shots, readings) {
           [...plan.targets].reverse().map((t, i) => rung(`Target ${plan.targets.length - i}`, t.price, t.r, 'gain')),
           rung('Entry', plan.entry, 0, ''), rung('Stop', plan.stop, -1, 'loss'))
         : h('p', { class: 'error' }, 'No usable entry, stop and target came back for this idea, so no prices are shown.'),
+      s.pro && h('div', { class: 'pro' },
+        h('b', {}, `${s.pro.filter((c) => c.ok).length} of ${s.pro.length} professional checks passed`),
+        h('ul', {}, s.pro.map((c) => h('li', { class: c.ok ? 'yes' : 'no' }, h('span', { class: 'sr' }, c.ok ? 'Passed: ' : 'Not passed: '), c.text))),
+        s.pro.filter((c) => c.ok).length < 3 && h('p', { class: 'hint' }, 'Few checks passed. Careful traders usually wait for a better one.')),
       h('p', {}, h('b', {}, 'Why'), s.why),
       h('p', {}, h('b', {}, 'What the published rules say here'), s.rules_say),
       h('p', {}, h('b', {}, 'Wait for'), s.trigger),

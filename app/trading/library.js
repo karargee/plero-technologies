@@ -1,5 +1,6 @@
 // The strategy library page and the pop-up with each strategy's rules.
 import { $, h, svg, cap } from './ui.js';
+import { marketNames, marketsFor, proRules } from '../../shared/trading/strategies.js';
 
 // Draws the strategy's typical price path as candles, with its entry, stop and target.
 export function diagram({ side, path, e, s, t }, W = 300, H = 160) {
@@ -55,6 +56,7 @@ export function openStrategy(id) {
     h('h2', {}, s.name),
     h('p', {}, s.idea),
     h('p', { class: 'hint' }, s.origin),
+    h('p', {}, h('b', {}, 'Suits: '), marketsFor(s.id).map((m) => marketNames[m]).join(', ')),
     h('dl', { class: 'rows' },
       row('Look for', h('ul', {}, s.look.map((l) => h('li', {}, l)))),
       row('Entry', s.entry), row('Stop', s.stop), row('Target', s.target), row('When it fails', s.fails)),
@@ -75,18 +77,24 @@ export function setupLibrary(strategies) {
   }));
   const apply = () => {
     const q = $('find').value.trim().toLowerCase();
+    const market = $('marketFilter').value;
     let any = false;
     for (const c of cards) {
-      c.el.hidden = !((family === 'All' || c.s.family === family) && c.words.includes(q));
+      c.el.hidden = !((family === 'All' || c.s.family === family) && c.words.includes(q) && (!market || marketsFor(c.s.id).includes(market)));
       any ||= !c.el.hidden;
     }
     for (const b of $('filters').children) b.setAttribute('aria-pressed', b.textContent === family);
     $('noMatch').hidden = any;
+    $('marketNote').hidden = market !== 'synthetic';
   };
   $('count').textContent = $('methods').textContent = strategies.length;
   $('library').append(...cards.map((c) => c.el));
   $('filters').append(...['All', ...new Set(strategies.map((s) => s.family))].map((f) => h('button', { type: 'button', onclick: () => { family = f; apply(); } }, f)));
   $('find').addEventListener('input', apply);
+  $('marketFilter').append(...Object.entries(marketNames).map(([id, name]) => h('option', { value: id }, name)));
+  $('marketFilter').addEventListener('change', apply);
+  $('marketNote').textContent = 'Deriv synthetic prices come from a random number generator. These methods can give you structure and limit losses, but none has a proven edge on them.';
+  $('proRules').append(...proRules.map((r) => h('li', {}, h('b', {}, r.title), h('p', {}, r.body), h('small', {}, r.by))));
   apply();
   for (const d of [$('detail'), $('picker')]) d.addEventListener('click', (e) => { if (e.target === d) d.close(); });
 }

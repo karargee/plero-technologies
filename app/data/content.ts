@@ -101,7 +101,7 @@ export const pagesDefaults = {
   strategies: {
     eyebrow: 'Trading tools',
     title: 'Strategy library',
-    text: 'The rules of published trading methods in plain words, each with a diagram and an honest note on when it fails.',
+    text: 'Professional trading methods in plain words, each with a diagram, the markets it suits and an honest note on when it fails.',
   } as Heading,
   research: {
     eyebrow: 'Trading tools',

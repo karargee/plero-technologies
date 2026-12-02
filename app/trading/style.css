@@ -183,6 +183,20 @@ summary { cursor: pointer; font-weight: 500; padding: 8px 0; }
 
 /* Other pages */
 .page { max-width: 1320px; margin: 0 auto; padding: 32px 24px 56px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-content: start; }
+.pick { display: inline-flex; align-items: center; gap: 8px; color: var(--soft); white-space: nowrap; }
+.pick select { color: var(--ink); background: var(--panel); }
+.rules summary { padding: 0; font-size: 17px; }
+.rules > p { margin: 12px 0; }
+.rules ol { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)); gap: 20px 36px; }
+.rules li::marker { font-weight: 600; color: var(--accent); }
+.rules small { font-size: 14px; color: var(--soft); }
+.pro { display: grid; gap: 6px; padding: 14px; border-radius: 8px; background: var(--bg); }
+.pro ul { display: grid; gap: 3px; padding: 0; list-style: none; }
+.pro li { position: relative; padding-left: 24px; }
+.pro li::before { position: absolute; left: 2px; font-weight: 600; }
+.pro .yes::before { content: '✓' / ''; color: var(--up-text); }
+.pro .no { color: var(--soft); }
+.pro .no::before { content: '✕' / ''; color: var(--soft); }
 #find { flex: 0 1 320px; width: auto; background: var(--panel); }
 .library { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); gap: 16px; perspective: 1400px; }
 .card { display: grid; grid-template-rows: auto 1fr; padding: 0; text-align: left; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); transition: transform .18s ease-out, border-color .18s; }
