@@ -7,9 +7,10 @@ import http from 'node:http';
 import { spawn } from 'node:child_process';
 import { strategies, strategyIds } from '../shared/trading/strategies.js';
 import { buildPlan, finishAnalysis, readScale } from '../shared/trading/plan.js';
-import { newTrade, closeTrade } from '../shared/trading/journal.js';
+import { newTrade, closeTrade, summary, toCsv, fromCsv, merge } from '../shared/trading/journal.js';
 import { fromDeriv, fromTwelveData, groupDeriv } from '../server/trading/market.js';
 import { candleTable } from '../server/trading/claude.js';
+import * as gemini from '../server/trading/gemini.js';
 import { atr, bollinger, ema, macd, readings, rsi, swingLevels } from '../app/trading/indicators.js';
 
 const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
@@ -88,13 +89,33 @@ test('strategies the model skipped are marked, not hidden', () => {
   assert.equal(checks.filter((c) => c.fit === 'not_checked').length, strategies.length - 1);
 });
 
-test('trades are planned and closed once', () => {
-  assert.throws(() => newTrade({ market: 'X', side: 'long', entry: 100, stop: 105, target: 120 }), /stop goes below/);
-  const t = newTrade({ market: 'X', side: 'short', entry: 100, stop: 105, target: 85, units: 2 });
-  assert.equal(t.planned, 3);
-  const done = closeTrade(t, 90);
-  assert.equal(done.r, 2);
-  assert.throws(() => closeTrade(done, 90), /already closed/);
+test('trades are added and finished once', () => {
+  assert.throws(() => newTrade({ market: ' ', side: 'long' }), /what you traded/);
+  assert.throws(() => newTrade({ market: 'X', side: 'long', outcome: 'won', amount: '' }), /how much you won/);
+  assert.throws(() => newTrade({ market: 'X', side: 'long', entry: 100, stop: 105, target: 120 }), /stop loss goes below/);
+  const t = newTrade({ market: 'Gold', side: 'short', outcome: 'open', entry: 100 });
+  assert.deepEqual([t.money, t.closed, t.entry, t.stop], [null, null, 100, null]);
+  const done = closeTrade(t, 'lost', '12.5');
+  assert.equal(done.money, -12.5);
+  assert.throws(() => closeTrade(done, 'won', 5), /already finished/);
+  const s = summary([done, newTrade({ market: 'A', side: 'long', outcome: 'won', amount: 20 }), newTrade({ market: 'B', side: 'long', outcome: 'won', amount: 5, currency: '₦' }), t]);
+  assert.deepEqual([s.closed.length, s.won, s.totals], [3, 2, [['$', 7.5], ['₦', 5]]]);
+});
+
+test('a saved copy loads back exactly, and loading twice adds nothing', () => {
+  const all = [
+    newTrade({ market: 'Gold', side: 'long', outcome: 'lost', amount: 3, currency: '₦', note: '=SUM(A1), "quoted"\nnext line', entry: 1.5, stop: 1, target: 3, units: 2 }),
+    newTrade({ market: '+EUR', side: 'short', outcome: 'open', note: "'-x" }),
+  ];
+  const csv = toCsv(all);
+  assert.doesNotMatch(csv, /(^|,|")[=+@]/m);
+  assert.deepEqual(fromCsv(csv), all);
+  assert.equal(merge(all, fromCsv(csv)).length, 2);
+  assert.equal(merge([], fromCsv(csv)).length, 2);
+  // A copy where the open trade has since been finished brings the result with it.
+  assert.equal(merge(all, [closeTrade(all[1], 'won', 9)]).find((t) => t.id === all[1].id).money, 9);
+  assert.throws(() => fromCsv('a,b\n1,2'), /not a journal file/);
+  assert.equal(fromCsv('Market,Buy or Sell\r\nGold,Sell\r\n')[0].side, 'short');
 });
 
 test('every trading page opens, and unknown ones do not', async () => {
@@ -155,7 +176,7 @@ test('bad input is neither counted nor sent', async () => {
 
 test('the status says when the AI is ready and never shows a key', async () => {
   const text = await fetch(`${base}/api/trading/status`).then((r) => r.text());
-  assert.deepEqual(JSON.parse(text), { ready: true, perDay: 6, missing: [] });
+  assert.deepEqual(JSON.parse(text), { ready: true, ai: 'claude', here: true, perDay: 6, missing: [] });
 });
 
 test('follow-up questions carry the conversation', async () => {
@@ -259,4 +280,42 @@ test('lines are only drawn when the axis labels agree', () => {
   assert.deepEqual(readScale(axis, 600), { top: 55, bottom: 25 });
   assert.equal(readScale(axis.slice(0, 2), 600), null);
   assert.equal(readScale([axis[0], { price: 40, y: 330 }, axis[2]], 600), null); // one label misread
+});
+
+test('Gemini: a busy or muddled model is skipped, and no lines are placed on uploads', async () => {
+  const asked = [];
+  const done = (text) => [200, { status: 'completed', steps: [{ type: 'thought' }, { type: 'model_output', content: [{ type: 'text', text }] }] }];
+  let replies;
+  const google = http.createServer(async (req, res) => {
+    asked.push({ key: req.headers['x-goog-api-key'], body: await read(req) });
+    const [status, body] = replies.shift();
+    res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
+  });
+  process.env.GEMINI_BASE_URL = `http://127.0.0.1:${await listen(google)}`;
+  process.env.GEMINI_API_KEY = 'g';
+  const images = [{ data: png, mediaType: 'image/png', width: 200, height: 100, timeframe: '1h' }];
+  const good = { ...answer, headline: 'a \u2014 b' };
+  try {
+    replies = [[503, { error: { code: 'service_unavailable' } }], done('{"is_chart":'), done(JSON.stringify(good))];
+    const out = await gemini.analyseChart({ images, note: 'n' });
+    assert.equal(new Set(asked.map((a) => a.body.model)).size, 3);
+    assert.equal(asked[0].key, 'g');
+    assert.equal(asked[0].body.store, false);
+    assert.equal(out.headline, 'a, b');
+    assert.equal(out.readings[0].scale, null);
+    assert.deepEqual(out.setups[0].plan.targets, [{ price: 90, r: 1 }, { price: 70, r: 3 }]);
+    replies = [[429, {}], [503, {}], [429, {}], [429, {}], done('Second time lucky')];
+    assert.equal((await gemini.research('Turtles')).text, 'Second time lucky');
+    replies = Array(4).fill([429, {}]);
+    await assert.rejects(gemini.research('Turtles'), /very busy/);
+    replies = [[400, { error: { message: 'API key not valid.' } }]];
+    await assert.rejects(gemini.research('Turtles'), /not set up correctly/);
+    replies = [done('Answer')];
+    assert.equal(await gemini.askAbout({ images, analysis: '{}', history: [{ question: 'Q1', answer: 'A1' }], question: 'Q2' }), 'Answer');
+    assert.match(JSON.stringify(asked.at(-1).body.input), /Q1.*A1.*Q2/);
+  } finally {
+    google.close();
+    google.closeAllConnections();
+  }
+  assert.ok(gemini.closedIn('GB') && gemini.closedIn('de') && !gemini.closedIn('NG') && !gemini.closedIn(undefined));
 });

@@ -1,7 +1,7 @@
 import { UserError } from '../../../shared/trading/errors.js'
 import { route } from '../../trading/handler.js'
 import { spend } from '../../trading/limits.js'
-import { research } from '../../trading/claude.js'
+import { research } from '../../trading/ai.js'
 
 export default route(async (event: any) => {
   const body = (await readBody(event)) ?? {}

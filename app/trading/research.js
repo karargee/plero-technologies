@@ -37,15 +37,16 @@ function noteItem(n, open) {
   const el = h('details', { class: 'note', open }, h('summary', {}, n.question),
     h('div', { class: 'body' },
       h('p', { class: 'hint' }, `Researched ${new Date(n.date).toLocaleDateString([], { dateStyle: 'long' })}`),
+      n.searched === false && h('p', { class: 'hint' }, 'Written from the AI\'s own knowledge, without a web search. Check anything important before you rely on it.'),
       prose(n.text, n.sources),
       n.sources.length > 0 && [h('h3', {}, n.cited ? 'Sources' : 'Pages found in the search'), h('ol', {}, n.sources.map((s) => h('li', {}, link(s, s.title))))],
       deleteButton(() => { keep('research', remember('research', []).filter((x) => x.id !== n.id)); el.remove(); })));
   return el;
 }
 
-export function researchReady(ready) {
+export function researchReady(ready, reason = '') {
   $('askGo').disabled = !ready;
-  $('askStatus').textContent = ready ? '' : 'Research is not switched on yet. Please check back soon.';
+  $('askStatus').textContent = ready ? '' : reason;
 }
 
 export function setupResearch() {
@@ -54,7 +55,7 @@ export function setupResearch() {
     e.preventDefault();
     $('askGo').disabled = true;
     $('askStatus').className = 'hint';
-    $('askStatus').textContent = 'Searching and reading. This can take a minute or two.';
+    $('askStatus').textContent = 'Working on it. This can take a minute or two.';
     try {
       const n = await post('/api/trading/research', { question: $('question').value });
       const saved = keep('research', [n, ...remember('research', [])].slice(0, 50));

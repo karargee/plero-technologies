@@ -214,34 +214,49 @@ dialog::backdrop { background: rgb(5 7 10 / .6); }
 .note > summary { padding: 14px 18px; font-size: 17px; }
 .note .body { display: grid; gap: 12px; max-width: 74ch; padding: 0 18px 22px; font-size: 16px; line-height: 1.6; overflow-wrap: anywhere; }
 .note .body .btn { justify-self: start; font-size: 15px; }
-.ledger { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 20px; align-items: start; }
+.ledger { display: grid; grid-template-columns: 400px minmax(0, 1fr); gap: 20px; align-items: start; }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 20px; }
-#plan { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
-#plan > * { grid-column: span 2; }
-#plan > label:has(#p-account), #plan > label:has(#p-risk) { grid-column: span 3; }
-#plan > .wide, #plan > h2 { grid-column: 1 / -1; }
-#plan > label { font-size: 14px; color: var(--soft); }
-#plan > label input { color: var(--ink); font-size: 15px; margin-top: 3px; }
-#plan .seg { position: relative; display: grid; grid-template-columns: 1fr 1fr; }
-#p-long:checked + label { color: var(--up-text); }
-#p-short:checked + label { color: var(--down-text); }
-#p-out { display: grid; gap: 8px; }
+#plan { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
+#plan h2, .keep h2 { font-size: 20px; }
+#plan label:not(.seg label), #plan legend { display: block; padding: 0; font-weight: 500; }
+#plan > label input, #plan .sizes input { margin-top: 5px; }
+#plan input:not(.sr), #plan select, .ending input { min-height: 48px; font-size: 16px; font-weight: 400; }
+#plan .seg { display: grid; position: relative; margin-top: 5px; }
+#plan .two-up { grid-template-columns: 1fr 1fr; }
+#plan .three-up { grid-template-columns: repeat(3, 1fr); }
+#plan .seg label { min-height: 44px; }
+#p-long:checked + label, #p-won:checked + label { color: var(--up-text); }
+#p-short:checked + label, #p-lost:checked + label { color: var(--down-text); }
+#plan > .btn { min-height: 50px; font-size: 16px; }
+.cash { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 8px; margin-top: 5px; }
+#p-more { border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+#p-more summary { padding: 12px 0; }
+.sizes { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: end; }
+#p-out { display: grid; gap: 10px; padding: 14px 0; }
 #p-out .kv { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 14px; background: var(--bg); border-radius: 8px; }
-.record { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
+#p-status:empty, #j-status:empty { display: none; }
 #stats { display: grid; gap: 18px; }
 #stats:empty { display: none; }
-#stats .kv { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-#stats .kv dd { font-size: 26px; letter-spacing: -.01em; }
+#stats .kv dd { font-size: 26px; line-height: 1.25; letter-spacing: -.01em; }
 #stats svg { display: block; width: 100%; height: auto; }
-.scroll { position: relative; overflow-x: auto; }
-table { width: 100%; border-collapse: collapse; font-size: 14px; }
-th { text-align: left; font-weight: 500; color: var(--soft); white-space: nowrap; }
-th, td { padding: 10px 12px 10px 0; border-bottom: 1px solid var(--line); vertical-align: middle; }
-td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-td small { display: block; color: var(--soft); font-size: 13px; max-width: 34ch; }
-td form { display: flex; gap: 6px; }
-td form input:not(.sr) { width: 104px; min-height: 36px; }
-td .btn { min-height: 36px; padding: 4px 10px; }
+.keep { display: grid; gap: 12px; }
+.keep > p { max-width: 70ch; }
+#j-load:focus-visible + label { outline: 2px solid var(--accent); outline-offset: 2px; }
+#trades { display: grid; gap: 12px; padding: 0; list-style: none; }
+.trade { display: grid; gap: 8px; }
+.trade > .btn { justify-self: start; min-height: 36px; font-size: 14px; }
+.trade-top, .trade-top > div { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.trade-top { justify-content: space-between; }
+.trade-top b { font-size: 18px; overflow-wrap: anywhere; }
+.trade-top strong { font-size: 22px; font-variant-numeric: tabular-nums; }
+.trade p { overflow-wrap: anywhere; }
+.ending { display: grid; gap: 8px; padding: 14px; background: var(--bg); border-radius: 8px; }
+.ending > div { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; max-width: 460px; }
+.ending .btn { min-height: 48px; color: #fff; border-color: transparent; }
+.ending .won { background: #0b7a65; }
+.ending .lost { background: #c23b28; }
+.ending .error:empty { display: none; }
+.record { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
 
 @keyframes slide { to { transform: translateX(234%); } }
 @keyframes stretch { from { transform: scaleX(0); } }
@@ -268,10 +283,12 @@ td .btn { min-height: 36px; padding: 4px 10px; }
   .icon { width: 36px; }
   .page { padding: 24px 16px 40px; }
   .fine { padding: 16px 16px 24px; }
+  .panel { padding: 16px; }
+  .keep .actions { display: grid; }
+  .keep .btn { min-height: 48px; }
   .result > section { padding: 22px 16px; }
   .rung { grid-template-columns: 62px 82px minmax(0, 1fr) 40px; gap: 8px; }
   .rows > div { grid-template-columns: 92px minmax(0, 1fr); }
-  #stats .kv { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .seg button { padding: 4px 9px; }
   .send { padding: 28px 16px; }
   #drop { min-height: 230px; padding: 16px; }

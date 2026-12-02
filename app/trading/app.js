@@ -310,11 +310,17 @@ setupJournal();
 setupAnalyse();
 
 call('/api/trading/status').then((status) => {
-  analyseReady(status.ready);
-  researchReady(status.ready);
-  $('limit').textContent = status.ready
-    ? `Each visitor gets ${status.perDay} free AI requests a day, counting follow-up questions and research.`
-    : 'The AI reader is not switched on yet. Please check back soon.';
+  const gemini = status.ai === 'gemini';
+  const off = status.here === false ? 'The AI tools are not available in your country.' : 'The AI reader is not switched on yet. Please check back soon.';
+  const limit = `Each visitor gets ${status.perDay} free AI requests a day, counting follow-up questions and research.`;
+  analyseReady(status.ready, off);
+  researchReady(status.ready, off);
+  $('privacy').textContent = !status.ready ? off : gemini
+    ? `Your screenshots are read by Google Gemini, an AI. Google may keep them, have people review them and use them to improve its products, so crop out your name, account number and balance first. Plero does not keep them. For adults aged 18 and over. ${limit}`
+    : `Your screenshots are sent to Claude, an AI made by Anthropic, to be read. Plero does not keep them. ${limit}`;
+  $('askPrivacy').textContent = !status.ready ? '' : gemini
+    ? 'Answers come from what Google Gemini already knows, not from a live web search, so they can be out of date or wrong. Google may keep and review what you type, so leave out personal details. For adults aged 18 and over.'
+    : 'The AI searches the web and lists its sources.';
 }).catch(() => {
   // The server checks every request anyway, so let the visitor try.
   analyseReady(true);

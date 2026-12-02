@@ -6,6 +6,7 @@ const MAX = 4;
 const frames = ['Timeframe: read it for me', '1m', '5m', '15m', '30m', '1h', '2h', '4h', '1D', '1W', '1M'];
 let shots = []; // { url, width, height, timeframe, name, scale?, market? }
 let ready = false;
+let offReason = '';
 let busy = false;
 
 function hint(text, bad) {
@@ -87,7 +88,7 @@ async function add(files) {
 async function run() {
   if (busy || !shots.length) return;
   if (!ready) {
-    hint('The AI reader is not switched on yet. Please check back soon. The strategies, journal and chart all work now.', true);
+    hint(`${offReason} The strategies, journal and chart all work.`, true);
     return;
   }
   const sent = [...shots];
@@ -116,7 +117,8 @@ export function analyseShot(shot) {
   run();
 }
 
-export function analyseReady(on) {
+export function analyseReady(on, reason = '') {
+  offReason = reason;
   ready = on;
 }
 

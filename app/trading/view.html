@@ -14,7 +14,7 @@
         </div>
       </form>
       <p class="masters">Checked against <a href="/trading/strategies" data-go="strategies"><span id="methods"></span> published methods</a> from traders including Jesse Livermore, Richard Wyckoff, William O'Neil, Linda Raschke, Mark Minervini and the Turtles.</p>
-      <p class="hint">Your screenshots are sent to Claude, an AI made by Anthropic, to be read. Plero does not keep them. <span id="limit"></span></p>
+      <p class="hint" id="privacy"></p>
     </div>
     <div id="result" aria-live="polite"></div>
   </section>
@@ -69,32 +69,65 @@
       <button class="btn main" id="askGo">Research</button>
     </form>
     <div class="ideas" id="ideas"></div>
+    <p class="hint" id="askPrivacy"></p>
     <p class="hint" id="askStatus" role="status"></p>
     <div id="notes"></div>
   </section>
 
   <section id="journal" class="view page" hidden>
     <div class="ledger">
-      <form id="plan" class="panel">
-        <h2>Plan a trade</h2>
-        <label class="wide">Market<input type="text" id="p-market" maxlength="60" required></label>
-        <fieldset class="seg wide"><legend class="sr">Direction</legend>
-          <input type="radio" name="side" id="p-long" value="long" checked class="sr"><label for="p-long">Long</label>
-          <input type="radio" name="side" id="p-short" value="short" class="sr"><label for="p-short">Short</label>
+      <form id="plan" class="panel" novalidate>
+        <h2>Add a trade</h2>
+        <label>What did you trade?<input type="text" id="p-market" maxlength="60" list="p-markets" autocomplete="off" placeholder="For example: Gold"></label>
+        <datalist id="p-markets"><option value="Gold"><option value="EUR/USD"><option value="GBP/USD"><option value="USD/JPY"><option value="Volatility 75"><option value="Volatility 100"><option value="Boom 1000"><option value="Crash 500"><option value="Step Index"><option value="Bitcoin"></datalist>
+        <fieldset><legend>Did you buy or sell?</legend>
+          <div class="seg two-up">
+            <input type="radio" name="side" id="p-long" value="long" checked class="sr"><label for="p-long">Buy</label>
+            <input type="radio" name="side" id="p-short" value="short" class="sr"><label for="p-short">Sell</label>
+          </div>
         </fieldset>
-        <label>Entry<input type="number" id="p-entry" min="0" step="any" required></label>
-        <label>Stop<input type="number" id="p-stop" min="0" step="any" required></label>
-        <label>Target<input type="number" id="p-target" min="0" step="any" required></label>
-        <label>Account<input type="number" id="p-account" min="0" step="any"></label>
-        <label>Risk, %<input type="number" id="p-risk" min="0" max="100" step="any"></label>
-        <label class="wide">Note<input type="text" id="p-note" maxlength="500" placeholder="Why this trade?"></label>
-        <div class="wide" id="p-out"></div>
-        <button class="btn main wide">Save to journal</button>
-        <p class="hint wide" id="p-status" role="status"></p>
+        <fieldset><legend>How did it end?</legend>
+          <div class="seg three-up">
+            <input type="radio" name="outcome" id="p-open" value="open" checked class="sr"><label for="p-open">Still open</label>
+            <input type="radio" name="outcome" id="p-won" value="won" class="sr"><label for="p-won">Won</label>
+            <input type="radio" name="outcome" id="p-lost" value="lost" class="sr"><label for="p-lost">Lost</label>
+          </div>
+        </fieldset>
+        <div id="p-money" hidden>
+          <label for="p-amount" id="p-amount-label">How much did you win?</label>
+          <div class="cash">
+            <select id="p-currency" aria-label="Currency"><option>$</option><option>₦</option><option>€</option><option>£</option></select>
+            <input type="number" id="p-amount" inputmode="decimal" min="0" step="any" placeholder="0.00">
+          </div>
+        </div>
+        <label>Note (optional)<input type="text" id="p-note" maxlength="500" placeholder="Why did you take it?"></label>
+        <details id="p-more">
+          <summary>Work out my trade size (optional)</summary>
+          <div class="sizes">
+            <label>Entry price<input type="number" id="p-entry" inputmode="decimal" min="0" step="any"></label>
+            <label>Stop loss<input type="number" id="p-stop" inputmode="decimal" min="0" step="any"></label>
+            <label>Take profit<input type="number" id="p-target" inputmode="decimal" min="0" step="any"></label>
+            <label>Money in account<input type="number" id="p-account" inputmode="decimal" min="0" step="any"></label>
+            <label>Risk on this trade, %<input type="number" id="p-risk" inputmode="decimal" min="0" max="100" step="any"></label>
+          </div>
+          <div id="p-out"></div>
+        </details>
+        <button class="btn main">Add to my journal</button>
+        <p class="hint" id="p-status" role="status"></p>
       </form>
       <div class="record">
         <div id="stats"></div>
-        <div id="trades"></div>
+        <section class="panel keep">
+          <h2>Keep your journal safe</h2>
+          <p>Your trades are saved in this browser, on this device only. Plero cannot see them. Clearing your browser deletes them, and an iPhone can clear them after a week without a visit, so save a copy often.</p>
+          <div class="actions">
+            <button class="btn main" id="j-save" type="button">Save to my phone</button>
+            <button class="btn" id="j-share" type="button" hidden>Send to WhatsApp or email</button>
+            <input type="file" id="j-load" accept=".csv,text/csv,text/comma-separated-values,application/vnd.ms-excel" class="sr"><label for="j-load" class="btn">Load a saved copy</label>
+          </div>
+          <p class="hint" id="j-status" role="status"></p>
+        </section>
+        <ul id="trades"></ul>
       </div>
     </div>
   </section>

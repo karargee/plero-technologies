@@ -1,7 +1,7 @@
 import { route } from '../../trading/handler.js'
 import { readImages } from '../../trading/input.js'
 import { spend } from '../../trading/limits.js'
-import { analyseChart } from '../../trading/claude.js'
+import { analyseChart } from '../../trading/ai.js'
 import { candles } from '../../trading/market.js'
 
 export default route(async (event: any) => {

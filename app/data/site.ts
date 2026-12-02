@@ -94,7 +94,7 @@ export const tradingNav = [
   { view: 'analyse', page: 'tradeCheck', label: 'Check my trade', to: '/trading', hint: 'Send a screenshot, get it explained' },
   { view: 'strategies', page: 'strategies', label: 'Strategies', to: '/trading/strategies', hint: 'Published methods and their rules' },
   { view: 'research', page: 'research', label: 'Research', to: '/trading/research', hint: 'Ask about any method or trader' },
-  { view: 'journal', page: 'journal', label: 'Journal', to: '/trading/journal', hint: 'Plan your size, record results' },
+  { view: 'journal', page: 'journal', label: 'Journal', to: '/trading/journal', hint: 'Record your wins and losses' },
   { view: 'chart', page: 'chart', label: 'Advanced chart', to: '/trading/chart', hint: 'Indicators, readings and 3D' },
 ] as const
 

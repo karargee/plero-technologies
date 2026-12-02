@@ -106,12 +106,12 @@ export const pagesDefaults = {
   research: {
     eyebrow: 'Trading tools',
     title: 'Research any method or trader',
-    text: 'Ask a question. The AI searches the web, separates evidence from claims, and gives you a write-up with its sources.',
+    text: 'Ask a question. The AI explains the rules, separates evidence from claims, and tells you where a method fails.',
   } as Heading,
   journal: {
     eyebrow: 'Trading tools',
     title: 'Trade journal',
-    text: 'Work out your size before you enter, then record how it ended. Your journal is private and stays in this browser. R is your result divided by what you risked.',
+    text: 'Write down each trade and whether you won or lost. See your total, and save a copy to your phone.',
   } as Heading,
   chart: {
     eyebrow: 'Trading tools',

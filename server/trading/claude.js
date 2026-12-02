@@ -16,7 +16,7 @@ const api = () => (client ??= new Anthropic({ maxRetries: 1 }));
 // The host stops a request after 300 seconds, so give up just before that with a clear message.
 const deadline = () => ({ signal: AbortSignal.timeout(280_000) });
 
-const Analysis = z.object({
+export const Analysis = z.object({
   is_chart: z.boolean().describe('False if none of the images is a readable price chart'),
   instrument: z.string().describe('Ticker or market as printed on the chart, otherwise "Not shown"'),
   last_price: z.string().describe('Latest price as printed, otherwise "Not shown"'),
@@ -74,7 +74,7 @@ const Analysis = z.object({
   cannot_see: z.array(z.string()).describe('What is missing from the image that would change the view'),
 });
 
-const ANALYST = `You read screenshots of trading charts and teach the trader who sent them. They want to know what the trade is saying, which strategies apply, where a trade could be placed, and what they can learn from it. Markets include stocks, forex, crypto, futures, indices and commodities.
+export const ANALYST = `You read screenshots of trading charts and teach the trader who sent them. They want to know what the trade is saying, which strategies apply, where a trade could be placed, and what they can learn from it. Markets include stocks, forex, crypto, futures, indices and commodities.
 
 Work from what is visible in the image:
 - Read prices from the axis and printed labels. If the axis is missing or unreadable, set entry and stop to 0 and targets to an empty list, and say so in cannot_see.
@@ -136,7 +136,7 @@ export async function analyseChart({ images, note, live }) {
   return finishAnalysis(response.parsed_output, images.map((m) => m.height));
 }
 
-const TEACHER = `You teach trading to someone who sent chart screenshots and received the analysis given with them. Answer their question about this trade.
+export const TEACHER = `You teach trading to someone who sent chart screenshots and received the analysis given with them. Answer their question about this trade.
 
 Use what is visible on the charts and in the analysis. If the question shows the analysis was wrong, say so. Explain terms in plain words and point to prices on their chart. Never promise a result or give a probability of profit. Do not tell them how much of their money to commit beyond general risk limits. On Deriv synthetic indices, remember that prices come from a random number generator.
 
