@@ -16,7 +16,7 @@ export default defineNuxtConfig({
     resendApiKey: '',
     contactTo: '',
     contactFrom: 'Plero Website <onboarding@resend.dev>',
-    /** Supabase service-role key — server only, never exposed. Used to save contact messages. */
+    /** Supabase service-role key, server only, never exposed. Used to save contact messages. */
     supabaseServiceKey: '',
     public: {
       // Public by design (Row Level Security protects the data). Env vars
@@ -38,7 +38,7 @@ export default defineNuxtConfig({
         {
           name: 'description',
           content:
-            'Plero Technologies: Deriv payment agent and Plero Pay — buy & sell USDT and Airtm USD, pay Chinese suppliers, all in Naira. Live Deriv charts.',
+            'Plero Technologies: Deriv payment agent and Plero Pay. Buy & sell USDT and Airtm USD, pay Chinese suppliers, all in Naira. Live Deriv charts.',
         },
       ],
       link: [

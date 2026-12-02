@@ -104,7 +104,7 @@ async function upload(e: Event) {
     if (error) throw error
     const { data } = props.sb.storage.from('site-images').getPublicUrl(path)
     set(data.publicUrl)
-    emit('toast', 'Photo uploaded — press Save to publish it.')
+    emit('toast', 'Photo uploaded. Press Save to publish it.')
   } catch (err: any) {
     emit('toast', `Upload failed: ${err?.message || err}`, 'err')
   } finally {

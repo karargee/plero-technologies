@@ -15,7 +15,7 @@ async function copy(v: string) {
     copied.value = v
     setTimeout(() => (copied.value = null), 1600)
   } catch {
-    /* clipboard blocked — user can still select the text */
+    /* clipboard blocked, user can still select the text */
   }
 }
 </script>

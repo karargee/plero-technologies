@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Neutral coloured tile with a currency symbol — no third-party logos.
+// Neutral coloured tile with a currency symbol, no third-party logos.
 withDefaults(defineProps<{ symbol: string; color: string; size?: number }>(), { size: 44 })
 </script>
 

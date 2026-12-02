@@ -65,7 +65,7 @@ const demoNaira = computed(() => demoUsd * deriv.value.depositRate)
           </div>
           <figcaption>
             <b>Trade with confidence</b>
-            <span>Live Deriv prices on our site — and a funded account in minutes.</span>
+            <span>Live Deriv prices on our site, and a funded account in minutes.</span>
             <NuxtLink to="/markets">Open live charts →</NuxtLink>
           </figcaption>
         </figure>

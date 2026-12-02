@@ -3,7 +3,7 @@ import { payBrand } from '~/data/pay'
 const { site, pages, images, bg } = useContent()
 
 useSeoMeta({
-  title: 'Plero Pay — USDT, Airtm & China supplier payments',
+  title: 'Plero Pay: USDT, Airtm & China supplier payments',
   description: 'Plero Pay by Plero Technologies: buy and sell USDT and Airtm USD for Naira, and pay suppliers in China in RMB.',
 })
 
@@ -68,7 +68,7 @@ const rows = computed(() =>
           <NuxtLink v-reveal="330" v-spotlight to="/gift-cards" class="svc card" style="--c: #6a3fb5">
             <PayMark symbol="🎁" color="#6a3fb5" :size="52" />
             <h3>Sell gift cards</h3>
-            <p>Apple, Amazon, Steam, Google Play and more — paid to your bank.</p>
+            <p>Apple, Amazon, Steam, Google Play and more, paid to your bank.</p>
             <span class="svc__go">See rates <AppIcon name="arrow" :size="16" /></span>
           </NuxtLink>
         </div>
@@ -84,7 +84,7 @@ const rows = computed(() =>
             Choose a service, enter the amount and see your Naira total. Tap continue and we pick it up on WhatsApp.
           </p>
           <ul class="ticks">
-            <li><AppIcon name="check" :size="18" /> No hidden charges — fees are shown upfront</li>
+            <li><AppIcon name="check" :size="18" /> No hidden charges: fees are shown upfront</li>
             <li><AppIcon name="check" :size="18" /> Proof of every payment</li>
             <li><AppIcon name="check" :size="18" /> Real people, 7 days a week</li>
           </ul>

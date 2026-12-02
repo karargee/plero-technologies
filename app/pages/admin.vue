@@ -153,7 +153,7 @@ onMounted(async () => {
         <div class="art__in">
           <PayLogo light :size="44" />
           <h2>Run Plero from anywhere.</h2>
-          <p>Rates, content, reviews and messages — on your phone or computer.</p>
+          <p>Rates, content, reviews and messages on your phone or computer.</p>
           <div class="art__chips">
             <span><AppIcon name="chart" :size="16" /> Live rates</span>
             <span><AppIcon name="edit" :size="16" /> Edit any text</span>

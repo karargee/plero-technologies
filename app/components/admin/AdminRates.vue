@@ -108,7 +108,7 @@ onMounted(load)
     </div>
     <template v-else>
       <p v-if="missing.length" class="a-note" style="margin-bottom: 16px">
-        {{ missing.length }} rate{{ missing.length > 1 ? 's are' : ' is' }} not saved yet — the site is using its built-in value
+        {{ missing.length }} rate{{ missing.length > 1 ? 's are' : ' is' }} not saved yet, so the site is using its built-in value
         (highlighted). Check and press <b>Save</b>.
       </p>
       <div class="groups">

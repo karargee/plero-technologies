@@ -15,7 +15,7 @@ export const homeDefaults = {
     titleStart: 'Fund & withdraw your Deriv account in',
     highlight: 'Naira',
     titleEnd: '.',
-    text: 'Plero Technologies tops up your Deriv account in minutes and pays out your withdrawals straight to your bank — with clear rates and a real person on WhatsApp.',
+    text: 'Plero Technologies tops up your Deriv account in minutes and pays out your withdrawals straight to your bank, with clear rates and a real person on WhatsApp.',
     primaryCta: 'Deposit or withdraw',
     secondaryCta: 'Register on Deriv',
     points: ['Funded in 5–15 minutes', 'Fixed, published rates', 'Live Deriv charts'],
@@ -23,7 +23,7 @@ export const homeDefaults = {
   live: {
     eyebrow: 'Live markets',
     title: 'Watch Deriv markets move in real time',
-    text: 'Follow Volatility indices, Boom & Crash, forex, gold and crypto — streamed live from Deriv, right here on our site.',
+    text: 'Follow Volatility indices, Boom & Crash, forex, gold and crypto, streamed live from Deriv, right here on our site.',
   } as Heading,
   steps: {
     eyebrow: 'How it works',
@@ -33,12 +33,12 @@ export const homeDefaults = {
   action: {
     eyebrow: 'See it in action',
     title: 'Trade on Deriv. Pay with Plero. All from your phone.',
-    text: 'Fund your account, watch the markets and move your money — in minutes, not days.',
+    text: 'Fund your account, watch the markets and move your money in minutes, not days.',
   } as Heading,
   showcase: {
     eyebrow: 'Built for your phone',
     title: 'Everything you need, wherever you trade',
-    text: 'Check live prices, work out your rate and message us to deposit or withdraw — all from your phone, in a couple of taps.',
+    text: 'Check live prices, work out your rate and message us to deposit or withdraw, all from your phone in a couple of taps.',
   } as Heading,
   features: {
     eyebrow: 'Why Plero',
@@ -48,7 +48,7 @@ export const homeDefaults = {
   lagos: {
     eyebrow: 'Proudly Nigerian',
     title: 'Built in Lagos. Serving Deriv traders across Nigeria.',
-    text: 'From Lagos to Abuja to Port Harcourt — wherever you trade, your deposits and withdrawals are handled by a local team that understands Naira, local banks and your time.',
+    text: 'From Lagos to Abuja to Port Harcourt, wherever you trade, your deposits and withdrawals are handled by a local team that understands Naira, local banks and your time.',
   } as Heading,
   register: {
     eyebrow: 'New to Deriv?',
@@ -58,7 +58,7 @@ export const homeDefaults = {
   pay: {
     eyebrow: 'Plero Pay',
     title: 'More ways to move your money',
-    text: 'Beyond Deriv, Plero Pay helps you buy and sell USDT and Airtm USD, and pay your suppliers in China — all in Naira, with the same fast, honest service.',
+    text: 'Beyond Deriv, Plero Pay helps you buy and sell USDT and Airtm USD, and pay your suppliers in China. It’s all in Naira, with the same fast, honest service.',
   } as Heading,
   testimonials: {
     eyebrow: 'Customers',
@@ -73,20 +73,20 @@ export const homeDefaults = {
   cta: {
     eyebrow: '',
     title: 'Ready to fund your Deriv account?',
-    text: 'Message us with the amount and your Deriv ID — you could be trading in minutes.',
+    text: 'Message us with the amount and your Deriv ID and you could be trading in minutes.',
   } as Heading,
 }
 
 export const pagesDefaults = {
   deriv: {
     eyebrow: 'Deriv payment agent',
-    title: 'Deposit and withdraw on Deriv — in Naira.',
+    title: 'Deposit and withdraw on Deriv in Naira.',
     text: 'Today’s rates, step-by-step guides and our payment agent details. Fast, with a real person on WhatsApp if you need help.',
   } as Heading,
   pleroPay: {
     eyebrow: 'Plero Pay',
-    title: 'Move money your way — in Naira.',
-    text: 'Buy & sell USDT, Airtm USD and pay Chinese suppliers — in Naira. Clear rates, fast delivery and a real person on WhatsApp.',
+    title: 'Move money your way, in Naira.',
+    text: 'Buy & sell USDT, Airtm USD and pay Chinese suppliers in Naira. Clear rates, fast delivery and a real person on WhatsApp.',
   } as Heading,
   markets: {
     eyebrow: 'Live charts',
@@ -106,7 +106,7 @@ export const pagesDefaults = {
   giftCards: {
     eyebrow: 'Gift cards',
     title: 'Sell your gift cards',
-    text: 'The rate you see is what you get paid — no hidden fees.',
+    text: 'The rate you see is what you get paid, with no hidden fees.',
   } as Heading,
   support: {
     eyebrow: 'Support',
@@ -124,7 +124,7 @@ export const aboutDefaults = {
   story: {
     eyebrow: 'Our story',
     title: 'Fair rates, real people, fast transfers',
-    lead: 'Too many traders struggle to fund their Deriv accounts locally — unclear rates, slow transfers, or agents who disappear. We built Plero to fix that.',
+    lead: 'Too many traders struggle to fund their Deriv accounts locally: unclear rates, slow transfers, or agents who disappear. We built Plero to fix that.',
     body: 'Every deposit and withdrawal runs through Deriv’s own payment agent system, our rates are published openly, and our support team is a real group of people you can message any time. We also buy gift cards, with the same honest treatment.',
   },
   values: [

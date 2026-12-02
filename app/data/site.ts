@@ -1,13 +1,13 @@
 // ---------------------------------------------------------------------------
 // Site content lives here so you can edit copy, rates and contacts in one place.
-// Anything marked TODO is a placeholder — replace it with your real details.
+// Anything marked TODO is a placeholder, replace it with your real details.
 // ---------------------------------------------------------------------------
 
 export const site = {
   name: 'Plero Technologies',
   short: 'Plero',
   tagline:
-    'Deriv deposits & withdrawals, USDT, Airtm USD and China supplier payments — all in Naira, fast and from a real person.',
+    'Deriv deposits & withdrawals, USDT, Airtm USD and China supplier payments, all in Naira, fast and from a real person.',
   currency: { code: 'NGN', symbol: '₦' },
   contact: {
     email: 'plerotechnologies@gmail.com',
@@ -17,7 +17,7 @@ export const site = {
     hours: 'Every day, 6:00am – 11:00pm',
   },
   /**
-   * Company registration — shown in the footer, About page and Plero Pay pages.
+   * Company registration, shown in the footer, About page and Plero Pay pages.
    * Leave a value empty ('') to hide it.
    */
   registration: {
@@ -40,7 +40,7 @@ export const deriv = {
   signupUrl: 'https://deriv.com/signup/', // TODO: paste your affiliate link here
   /** Public market-data feed (no login needed). */
   wsUrl: 'wss://api.derivws.com/trading/v1/options/ws/public',
-  /** 1089 is Deriv's public test app id — register your own at developers.deriv.com. */
+  /** 1089 is Deriv's public test app id, register your own at developers.deriv.com. */
   appId: '1089', // TODO: your own Deriv app id
   agent: {
     name: 'Plero Technologies', // TODO: name exactly as listed on Deriv
@@ -128,7 +128,7 @@ export interface GiftCard {
   max: number
 }
 
-// TODO: sample rates only — replace with your real gift card rates.
+// TODO: sample rates only, replace with your real gift card rates.
 export const cards: GiftCard[] = [
   { id: 'apple', name: 'Apple / iTunes', color: '#1d1d1f', rate: 1180, change: 0.8, min: 25, max: 2000 },
   { id: 'amazon', name: 'Amazon', color: '#ff9900', rate: 1120, change: -0.4, min: 25, max: 1000 },
@@ -149,7 +149,7 @@ export const features = [
   {
     icon: 'bolt',
     title: 'Funded in minutes',
-    body: 'Send Naira, and your Deriv account is topped up in minutes — not hours.',
+    body: 'Send Naira, and your Deriv account is topped up in minutes, not hours.',
   },
   {
     icon: 'bank',
@@ -188,7 +188,7 @@ export const depositSteps = [
 export const withdrawSteps = [
   { title: 'Open the cashier', body: 'Log in to Deriv and go to Cashier → Payment agents → Withdraw.' },
   { title: 'Choose Plero', body: 'Select Plero Technologies, or enter our payment agent ID, then enter the amount.' },
-  { title: 'Confirm by email', body: 'Deriv emails you a confirmation link — click it to approve the withdrawal.' },
+  { title: 'Confirm by email', body: 'Deriv emails you a confirmation link. Click it to approve the withdrawal.' },
   { title: 'Get paid in Naira', body: 'Send us your bank details on WhatsApp and we pay you out right away.' },
 ]
 

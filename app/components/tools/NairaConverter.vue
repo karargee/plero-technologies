@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// "I have ₦X — how many dollars is that on Deriv?" and the reverse, using Plero's rates.
+// "I have ₦X, how many dollars is that on Deriv?" and the reverse, using Plero's rates.
 const { deriv } = useRates()
 
 const naira = ref<number | null>(100000)

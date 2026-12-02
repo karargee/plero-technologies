@@ -135,7 +135,7 @@ onMounted(load)
           <span class="avatar">{{ r.name.slice(0, 1).toUpperCase() }}</span>
           <div class="rev__who">
             <b>{{ r.name }}</b>
-            <small>{{ [r.location, r.service].filter(Boolean).join(' · ') || '—' }}</small>
+            <small>{{ [r.location, r.service].filter(Boolean).join(' · ') || '-' }}</small>
           </div>
           <div class="rev__tags">
             <span class="stars" :aria-label="`${r.rating} of 5`">{{ '★'.repeat(r.rating) }}<i>{{ '★'.repeat(5 - r.rating) }}</i></span>
@@ -149,13 +149,13 @@ onMounted(load)
         <footer class="rev__foot">
           <small class="a-muted">{{ r.source === 'admin' ? 'Added by admin' : 'From a visitor' }} · {{ when(r.created_at) }}</small>
           <div class="a-actions">
-            <button v-if="r.status !== 'approved'" type="button" class="a-btn a-btn--sm a-btn--green" @click="patch(r, { status: 'approved' }, 'Approved — it’s now on the site.')">
+            <button v-if="r.status !== 'approved'" type="button" class="a-btn a-btn--sm a-btn--green" @click="patch(r, { status: 'approved' }, 'Approved. It’s now on the site.')">
               ✓ Approve
             </button>
-            <button v-if="r.status !== 'rejected'" type="button" class="a-btn a-btn--sm" @click="patch(r, { status: 'rejected', featured: false }, 'Rejected — hidden from the site.')">
+            <button v-if="r.status !== 'rejected'" type="button" class="a-btn a-btn--sm" @click="patch(r, { status: 'rejected', featured: false }, 'Rejected and hidden from the site.')">
               Reject
             </button>
-            <button v-if="r.status === 'approved'" type="button" class="a-btn a-btn--sm" @click="patch(r, { featured: !r.featured }, r.featured ? 'Unfeatured.' : 'Featured — shown first.')">
+            <button v-if="r.status === 'approved'" type="button" class="a-btn a-btn--sm" @click="patch(r, { featured: !r.featured }, r.featured ? 'Unfeatured.' : 'Featured. Shown first.')">
               {{ r.featured ? 'Unfeature' : '★ Feature' }}
             </button>
             <button type="button" class="a-btn a-btn--sm" @click="startEdit(r)">Edit</button>
@@ -191,7 +191,7 @@ onMounted(load)
             <label class="a-label">
               Service
               <select v-model="editing.service" class="a-input">
-                <option v-for="s in services" :key="s" :value="s">{{ s || '— none —' }}</option>
+                <option v-for="s in services" :key="s" :value="s">{{ s || 'None' }}</option>
               </select>
             </label>
             <label class="a-label">Review<textarea v-model="editing.quote" class="a-input" rows="5" maxlength="1000" required /></label>

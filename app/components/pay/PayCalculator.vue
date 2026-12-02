@@ -104,7 +104,7 @@ const whatsappHref = computed(() => {
         <em v-if="service.id === 'usdt'">USDT</em>
       </div>
       <small v-if="tooLow" class="warn">Minimum is {{ unitPrefix }}{{ service.min.toLocaleString() }}.</small>
-      <small v-else-if="tooHigh" class="warn">Maximum is {{ unitPrefix }}{{ service.max.toLocaleString() }} — contact us for more.</small>
+      <small v-else-if="tooHigh" class="warn">Maximum is {{ unitPrefix }}{{ service.max.toLocaleString() }} (contact us for more).</small>
       <small v-else class="hint">Rate: {{ formatMoney(rate) }} per {{ service.kind === 'supplier' ? '¥1' : `1 ${service.unit}` }}</small>
     </div>
 

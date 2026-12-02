@@ -75,7 +75,7 @@ async function save() {
       return emit('toast', `Check the numbers for “${r.name}” (max must be ≥ min).`, 'err')
     }
     if (r._new && !r.id) {
-      // Never reuse an existing card's id — that would overwrite it.
+      // Never reuse an existing card's id, that would overwrite it.
       const base = slugify(r.name) || 'card'
       let id = base
       let n = 2
@@ -149,7 +149,7 @@ onMounted(load)
         </div>
         <div class="gc__foot">
           <span class="a-chip" :class="r.active ? 'a-chip--green' : ''">{{ r.active ? 'On the website' : 'Hidden' }}</span>
-          <span v-if="r._new" class="a-chip a-chip--amber">New — not saved</span>
+          <span v-if="r._new" class="a-chip a-chip--amber">New, not saved</span>
           <button type="button" class="a-btn a-btn--sm a-btn--danger" @click="remove(r)">Delete</button>
         </div>
       </article>

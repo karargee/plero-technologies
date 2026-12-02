@@ -22,7 +22,7 @@ const errorMsg = ref('')
 
 function openMailFallback() {
   const subject = `[${form.topic}] Message from ${form.name}`
-  const body = `${form.message}\n\n— ${form.name} (${form.email})`
+  const body = `${form.message}\n\nFrom: ${form.name} (${form.email})`
   window.location.href = `mailto:${site.value.contact.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
 }
 
@@ -111,7 +111,7 @@ async function submit() {
           <input v-model="form.website" class="hp" type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" />
 
           <p v-if="status === 'sent'" class="form__msg form__msg--ok" role="status">
-            <AppIcon name="check" :size="18" /> Thanks! Your message was sent — we'll reply soon.
+            <AppIcon name="check" :size="18" /> Thanks! Your message was sent. We'll reply soon.
           </p>
           <p v-else-if="status === 'error'" class="form__msg form__msg--err" role="alert">{{ errorMsg }}</p>
 

@@ -34,7 +34,7 @@ class DerivClient {
       if (!m.req_id) return
       const s = this.streams.get(m.req_id)
       if (!s) {
-        // Answer arrived after the stream was closed — stop it on the server.
+        // Answer arrived after the stream was closed, stop it on the server.
         if (m.subscription?.id) this.raw({ forget: m.subscription.id })
         return
       }
@@ -112,7 +112,7 @@ export function useDerivSeries(symbol: Ref<string>, mode: Ref<'ticks' | 'candles
         status.value = 'error'
         error.value =
           m.error.code === 'MarketIsClosed'
-            ? 'This market is closed right now. Synthetic indices trade 24/7 — try one of those.'
+            ? 'This market is closed right now. Synthetic indices trade 24/7, so try one of those.'
             : m.error.message || 'Could not load this market.'
         return
       }
@@ -223,6 +223,6 @@ export function useDerivMarketStatus() {
 }
 
 export function formatPrice(v: number | undefined, pip = 2) {
-  if (v == null || Number.isNaN(v)) return '—'
+  if (v == null || Number.isNaN(v)) return '-'
   return v.toLocaleString('en-US', { minimumFractionDigits: pip, maximumFractionDigits: pip })
 }

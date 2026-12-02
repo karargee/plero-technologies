@@ -6,7 +6,7 @@ interface ContactBody {
   email?: unknown
   topic?: unknown
   message?: unknown
-  website?: unknown // honeypot — real visitors never fill this in
+  website?: unknown // honeypot, real visitors never fill this in
 }
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/

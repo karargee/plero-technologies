@@ -57,13 +57,13 @@ async function load() {
 async function approve(t: any) {
   const { error } = await props.sb.from('testimonials').update({ status: 'approved' }).eq('id', t.id)
   if (error) return emit('toast', `Could not approve: ${error.message}`, 'err')
-  emit('toast', `Approved ${t.name}’s review — it’s on the site.`)
+  emit('toast', `Approved ${t.name}’s review. It’s on the site.`)
   await load()
 }
 
-const fx = (k: string) => (rates.value[k] != null ? formatMoney(rates.value[k]!) : '—')
+const fx = (k: string) => (rates.value[k] != null ? formatMoney(rates.value[k]!) : '-')
 const spread = (a: string, b: string) =>
-  rates.value[a] != null && rates.value[b] != null ? formatMoney(rates.value[a]! - rates.value[b]!) : '—'
+  rates.value[a] != null && rates.value[b] != null ? formatMoney(rates.value[a]! - rates.value[b]!) : '-'
 const ago = (s: string) => {
   if (!s) return 'never'
   const m = Math.round((Date.now() - new Date(s).getTime()) / 60000)

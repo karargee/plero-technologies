@@ -10,7 +10,7 @@ if (!service.value) {
 const s = computed(() => service.value!)
 
 useSeoMeta({
-  title: () => `${service.value!.short} in Naira — Plero Pay`,
+  title: () => `${service.value!.short} in Naira | Plero Pay`,
   description: () => service.value!.description,
 })
 

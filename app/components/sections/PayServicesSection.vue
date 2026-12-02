@@ -43,7 +43,7 @@ const { home } = useContent()
           <PayMark symbol="🎁" color="#6a3fb5" :size="48" />
           <span class="pcard__body">
             <b>Sell gift cards</b>
-            <small>Apple, Amazon, Steam and more — paid to your bank.</small>
+            <small>Apple, Amazon, Steam and more, paid to your bank.</small>
           </span>
           <span class="pcard__rate"><AppIcon name="arrow" :size="18" /></span>
         </NuxtLink>

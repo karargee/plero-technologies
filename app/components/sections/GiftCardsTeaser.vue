@@ -10,7 +10,7 @@ const top = computed(() => cards.value.slice(0, 6))
         <span class="eyebrow">Also from Plero</span>
         <h2 class="section-title">Sell your unused gift cards</h2>
         <p class="section-lead">
-          Got an Apple, Amazon, Steam or other gift card you won't use? We buy those too — and pay to your
+          Got an Apple, Amazon, Steam or other gift card you won't use? We buy those too, and pay to your
           bank.
         </p>
         <NuxtLink to="/gift-cards" class="btn btn--ghost teaser__btn">

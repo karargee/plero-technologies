@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// A neutral colored tile with initials — stands in for a gift card brand.
+// A neutral colored tile with initials, stands in for a gift card brand.
 const props = withDefaults(defineProps<{ name: string; color: string; size?: number }>(), { size: 40 })
 const initials = computed(() =>
   props.name
