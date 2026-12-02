@@ -3,8 +3,7 @@ import { h, price, places, download } from './ui.js';
 
 const W = 1080;
 const SQUARE = 1080;
-const TALL = 1390; // with the reasons underneath
-const heightOf = (view) => (view.why ? TALL : SQUARE);
+const heightOf = (view) => SQUARE + (view.when ? 250 : 0) + (view.why ? 310 : 0); // with the steps and reasons underneath
 const still = matchMedia('(prefers-reduced-motion: reduce)');
 const ease = (t) => 1 - (1 - Math.min(1, Math.max(0, t))) ** 3;
 const colour = { up: '#2fc79b', down: '#ff7a66', entry: '#a9acff', now: '#ffffff', soft: '#b9b8dc' };
@@ -63,6 +62,23 @@ export function watchView(watch, { market }) {
   };
 }
 
+/** What has to happen before this side may be entered, and what has happened already. */
+export function whenFor(side, { action, today }) {
+  const { zone, when } = action[side];
+  const p = (n) => price(n, digitsFor(today));
+  const buy = side === 'buy';
+  const ready = when.turned && action.better === side;
+  return {
+    ready,
+    state: ready ? 'SIGNAL IS THERE NOW' : when.turned ? (action.better ? 'SIGNAL, BUT WEAKER SIDE' : 'SIGNAL, BUT NO CLEAR SIDE') : when.touched ? 'ZONE REACHED, WAIT FOR CANDLE' : 'NOT YET, WAIT FOR PRICE',
+    steps: [
+      [`Price ${buy ? 'falls' : 'rises'} to ${p(zone.near)}`, when.touched],
+      [`A ${today.frame} candle closes back ${buy ? 'above' : 'below'} ${p(zone.near)}, ${buy ? 'green' : 'red'} and strong`, when.turned],
+      [`Then ${side}. Forget it if a candle closes ${buy ? 'below' : 'above'} ${p(zone.end)}`, false],
+    ],
+  };
+}
+
 /** A marked-up chart for one side. Zones, swings and breaks are drawn where the rules found them. */
 export function sideView(side, { action, today, market }) {
   const plan = action[side];
@@ -71,6 +87,7 @@ export function sideView(side, { action, today, market }) {
     made: Date.now(), market, sub: `${today.frame} chart, ${plan.zone.kind.toLowerCase()}`, digits: digitsFor(today), tone: side,
     label: `${way} ${plan.order === 'market' ? 'now' : 'limit'}`.toUpperCase(), bars: small(today, 70), marks: action.marks,
     ribbon: action.better === side ? 'BETTER CHOICE' : action.better ? 'WEAKER SIDE' : action.against ? 'MIXED SIGNALS' : 'NO CLEAR WINNER', best: action.better === side,
+    when: whenFor(side, { action, today }),
     zones: [[plan.entry, plan.targets.at(-1).price, 1], [plan.entry, plan.stop, 0]],
     path: [plan.entry, plan.targets[0].price, plan.targets[1].price],
     levels: [['Entry', plan.entry, 'entry'], ['Stop loss (SL)', plan.stop, 'down'], ...plan.targets.map((x, i) => [`Take profit (TP${i + 1})`, x.price, 'up']), ...(plan.order === 'market' ? [] : [['Price now', today.last, 'now']])],
@@ -79,8 +96,93 @@ export function sideView(side, { action, today, market }) {
   };
 }
 
+/*
+ * The 3D look. Everything has a front face that sits exactly on the price scale, plus a top and a side
+ * set back along DEPTH. So the picture has depth, and every price can still be read off it exactly.
+ */
+const DEPTH = [0.82, -0.55]; // how far right and up one unit of depth goes
+const shade = { up: ['#3fe0b2', '#1f9c78', '#8af3d2'], down: ['#ff8d7b', '#b8402f', '#ffc0b4'] };
+
+function block(g, x, y, w, ht, deep, [front, side, top]) {
+  const [dx, dy] = DEPTH.map((d) => d * deep);
+  const face = (pts, fill) => {
+    g.beginPath();
+    pts.forEach(([a, b], i) => (i ? g.lineTo(a, b) : g.moveTo(a, b)));
+    g.closePath();
+    g.fillStyle = fill;
+    g.fill();
+  };
+  face([[x + w, y], [x + w + dx, y + dy], [x + w + dx, y + ht + dy], [x + w, y + ht]], side);
+  face([[x, y], [x + dx, y + dy], [x + w + dx, y + dy], [x + w, y]], top);
+  g.fillStyle = front;
+  g.fillRect(x, y, w, ht);
+}
+
+// The room the candles stand in: a back wall with the price grid, and a floor.
+function room(g, box) {
+  const deep = 96;
+  const [dx, dy] = DEPTH.map((d) => d * deep);
+  const low = box.y + box.h + 26;
+  const line = (a, b, c, d, o) => {
+    g.strokeStyle = `rgba(169,172,255,${o})`;
+    g.beginPath();
+    g.moveTo(a, b);
+    g.lineTo(c, d);
+    g.stroke();
+  };
+  const wall = g.createLinearGradient(0, box.y, 0, low);
+  wall.addColorStop(0, 'rgba(108,112,209,.05)');
+  wall.addColorStop(1, 'rgba(108,112,209,.2)');
+  g.fillStyle = wall;
+  g.fillRect(box.x + dx, box.y + dy + 26, box.w - dx, box.h);
+  const floor = g.createLinearGradient(0, low + dy, 0, low);
+  floor.addColorStop(0, 'rgba(108,112,209,.14)');
+  floor.addColorStop(1, 'rgba(143,147,255,.42)');
+  g.fillStyle = floor;
+  g.beginPath();
+  g.moveTo(box.x, low);
+  g.lineTo(box.x + dx, low + dy);
+  g.lineTo(box.x + box.w, low + dy);
+  g.lineTo(box.x + box.w, low);
+  g.fill();
+  g.lineWidth = 1.5;
+  for (let i = 0; i <= 5; i++) {
+    const y = box.y + 26 + (box.h * i) / 5;
+    line(box.x + dx, y + dy, box.x + box.w, y + dy, 0.16);
+    line(box.x, y, box.x + dx, y + dy, 0.16);
+  }
+  for (let i = 0; i <= 10; i++) {
+    const x = box.x + ((box.w - dx) * i) / 10;
+    line(x, low, x + dx, low + dy, 0.26);
+    line(x + dx, low + dy, x + dx, box.y + dy + 26, 0.09);
+  }
+  for (let i = 0; i <= 3; i++) line(box.x + (dx * i) / 3, low + (dy * i) / 3, box.x + box.w, low + (dy * i) / 3, 0.22);
+}
+
+// A sheet of coloured glass between two prices.
+function glass(g, x, top, w, ht, win, deep = 34) {
+  const c = win ? '47,199,155' : '255,122,102';
+  const front = g.createLinearGradient(0, top, 0, top + ht);
+  front.addColorStop(0, `rgba(${c},.4)`);
+  front.addColorStop(1, `rgba(${c},.2)`);
+  block(g, x, top, w, ht, deep, [front, `rgba(${c},.34)`, `rgba(${c},.6)`]);
+  g.strokeStyle = `rgba(${c},.95)`;
+  g.lineWidth = 2;
+  g.strokeRect(x, top, w, ht);
+}
+
 // The marks a price-action trader would draw by hand.
-function drawMarks(g, view, { box, y, step, t }) {
+// Words on the chart get a dark edge, so they can be read over anything.
+function mark(g, text, x, y, style) {
+  g.save();
+  g.shadowColor = '#0c0c24';
+  g.shadowBlur = 6;
+  for (let i = 0; i < 3; i++) write(g, text, x, y, style);
+  g.restore();
+}
+
+// Zones go behind the candles, and the words go in front of them.
+function drawMarks(g, view, { box, y, step, t }, front) {
   const { turns, broke, zones } = view.marks;
   const x = (i) => box.x + step * (i + 0.5);
   const end = box.x + box.w * 0.71;
@@ -94,13 +196,13 @@ function drawMarks(g, view, { box, y, step, t }) {
   for (const z of zones) {
     const [top, low] = [z.near, z.end].map(y).sort((a, b) => a - b);
     const deep = Math.max(10, low - top);
-    g.fillStyle = z.buy ? 'rgba(47,199,155,.2)' : 'rgba(255,122,102,.2)';
-    g.fillRect(x(z.i), top, end - x(z.i), deep);
-    g.strokeStyle = z.buy ? colour.up : colour.down;
-    g.lineWidth = 1.5;
-    g.strokeRect(x(z.i), top, end - x(z.i), deep);
-    write(g, z.kind, Math.max(box.x + 6, Math.min(x(z.i) + 8, end - 130)), z.buy ? top - 8 : top + deep + 24, // the swing label is on the other side
+    if (!front) glass(g, x(z.i), top, end - x(z.i), deep, z.buy, 20);
+    else mark(g, z.kind, Math.max(box.x + 6, Math.min(x(z.i) + 8, end - 130)), z.buy ? top - 8 : top + deep + 24, // the swing label is on the other side
       { size: 21, weight: 600, fill: z.buy ? colour.up : colour.down, max: 180 });
+  }
+  if (!front) {
+    g.restore();
+    return;
   }
   g.setLineDash([3, 7]);
   g.strokeStyle = 'rgba(255,255,255,.4)';
@@ -113,7 +215,7 @@ function drawMarks(g, view, { box, y, step, t }) {
     g.stroke();
   }
   g.setLineDash([]);
-  for (const s of turns.slice(-8)) if (s.label) write(g, s.label, x(s.i), s.high ? y(s.price) - 10 : y(s.price) + 26, { size: 21, weight: 700, fill: s.label[0] === 'H' ? colour.up : colour.down, align: 'center', max: 60 });
+  for (const s of turns.slice(-8)) if (s.label) mark(g, s.label, x(s.i), s.high ? y(s.price) - 10 : y(s.price) + 26, { size: 21, weight: 700, fill: s.label[0] === 'H' ? colour.up : colour.down, align: 'center', max: 60 });
   if (broke) {
     g.strokeStyle = '#ffc66b';
     g.setLineDash([10, 6]);
@@ -123,7 +225,7 @@ function drawMarks(g, view, { box, y, step, t }) {
     g.lineTo(x(broke.at), y(broke.price));
     g.stroke();
     g.setLineDash([]);
-    write(g, broke.label, (x(broke.from) + x(broke.at)) / 2, broke.way > 0 ? y(broke.price) + 25 : y(broke.price) - 9, { size: 21, weight: 700, fill: '#ffc66b', align: 'center', max: 90 });
+    mark(g, broke.label, (x(broke.from) + x(broke.at)) / 2, broke.way > 0 ? y(broke.price) + 25 : y(broke.price) - 9, { size: 21, weight: 700, fill: '#ffc66b', align: 'center', max: 90 });
   }
   g.restore();
 }
@@ -157,8 +259,26 @@ function drawPath(g, view, { box, y, from, last, t }) {
   g.restore();
 }
 
+function drawWhen(g, { when }) {
+  round(g, 48, 966, W - 96, 224, 18, when.ready ? 'rgba(255,198,107,.2)' : 'rgba(255,255,255,.07)');
+  write(g, 'WHEN TO ENTER', 76, 1010, { size: 28, weight: 700, font: 'Sora', max: 400 });
+  write(g, when.state, W - 76, 1010, { size: 24, weight: 700, fill: '#ffc66b', align: 'right', max: 560 });
+  when.steps.forEach(([text, done], i) => {
+    const y = 1056 + i * 47;
+    g.beginPath();
+    g.arc(92, y - 9, 16, 0, 7);
+    g.fillStyle = done ? colour.up : 'rgba(255,255,255,.16)';
+    g.fill();
+    write(g, done ? '✓' : String(i + 1), 92, y, { size: 22, weight: 700, fill: done ? '#0c0c24' : '#fff', align: 'center', max: 30 });
+    write(g, text, 124, y, { size: 26, weight: 500, max: W - 210 });
+  });
+}
+
 function drawWhy(g, view) {
   const { why } = view;
+  const at = view.when ? 250 : 0;
+  g.save();
+  g.translate(0, at);
   round(g, 48, 960, W - 96, 268, 18, 'rgba(255,255,255,.07)');
   write(g, view.ribbon, 76, 1004, { size: 28, weight: 700, font: 'Sora', fill: view.best ? '#ffc66b' : '#fff', max: 460 });
   write(g, why.points, W - 76, 1004, { size: 24, weight: 600, fill: colour.soft, align: 'right', max: 440 });
@@ -167,6 +287,7 @@ function drawWhy(g, view) {
     write(g, good ? '+' : '−', 76, 1046 + i * 39, { size: 32, weight: 700, fill: good ? colour.up : colour.down });
     write(g, text, 108, 1044 + i * 39, { size: 25, max: W - 190 });
   });
+  g.restore();
 }
 
 // t runs from 0 to 1 as the picture draws itself.
@@ -191,6 +312,7 @@ function draw(g, view, t) {
   g.font = '700 42px Sora, Inter, sans-serif';
   const { label } = view;
   const wide = g.measureText(label).width + 56;
+  round(g, W - 48 - wide + 6, 57, wide, 82, 18, 'rgba(5,5,20,.6)');
   round(g, W - 48 - wide, 50, wide, 82, 18, main);
   write(g, label, W - 48 - wide / 2, 106, { size: 42, weight: 700, font: 'Sora', fill: '#0c0c24', align: 'center', max: wide });
 
@@ -203,9 +325,11 @@ function draw(g, view, t) {
   const pad = (hi - lo) * 0.06 || hi * 0.01;
   const y = (p) => box.y + ((hi + pad - p) / (hi - lo + 2 * pad)) * box.h;
 
+  const solid = Boolean(view.marks);
+  if (solid) room(g, box);
   g.strokeStyle = 'rgba(255,255,255,.07)';
   g.lineWidth = 2;
-  for (let i = 0; i <= 5; i++) {
+  for (let i = 0; !solid && i <= 5; i++) {
     g.beginPath();
     g.moveTo(box.x, box.y + (box.h * i) / 5);
     g.lineTo(box.x + box.w, box.y + (box.h * i) / 5);
@@ -215,25 +339,43 @@ function draw(g, view, t) {
   // Where the trade could win (green) and lose (red), to the right of the last candle.
   const from = bars.length ? box.x + box.w * 0.72 : box.x;
   const grow = ease((t - 0.45) / 0.3);
-  const zone = (a, b, fill) => {
+  const zone = (a, b, fill, win) => {
+    if (solid) {
+      if (grow) glass(g, from, Math.min(y(a), y(b)), (box.x + box.w - from - 24) * grow, Math.abs(y(a) - y(b)), win);
+      return;
+    }
     g.fillStyle = fill;
     g.fillRect(from, Math.min(y(a), y(b)), (box.x + box.w - from) * grow, Math.abs(y(a) - y(b)));
   };
-  for (const [a, b, win] of view.zones) zone(a, b, win ? 'rgba(47,199,155,.26)' : 'rgba(255,122,102,.28)');
+  for (const [a, b, win] of view.zones) zone(a, b, win ? 'rgba(47,199,155,.26)' : 'rgba(255,122,102,.28)', win);
 
   const step = (box.w * 0.7) / Math.max(1, bars.length);
-  if (view.marks) drawMarks(g, view, { box, y, step, t });
+  if (view.marks) drawMarks(g, view, { box, y, step, t }, false);
   bars.forEach(([open, high, low, close], i) => {
     const k = ease((t * 2.2 - i / bars.length) * 2);
     if (!k) return;
     const x = box.x + step * (i + 0.5);
     g.globalAlpha = k;
+    if (solid) {
+      const tones3 = shade[close >= open ? 'up' : 'down'];
+      const [topY, lowY] = [y(Math.max(open, close)), y(Math.min(open, close))];
+      const wide = step * 0.62;
+      // A soft shadow on the floor, then the wick, then the body in front of it.
+      g.fillStyle = 'rgba(5,5,20,.34)';
+      g.beginPath();
+      g.ellipse(x + 12, box.y + box.h + 17, wide * 1.1, 4, -0.3, 0, 7);
+      g.fill();
+      block(g, x - 1.5, y(high), 3, Math.max(1, y(low) - y(high)), 3, tones3);
+      block(g, x - wide / 2, topY, wide, Math.max(3, lowY - topY), Math.min(13, step * 0.95), tones3);
+      return;
+    }
     g.fillStyle = close >= open ? colour.up : colour.down;
     g.fillRect(x - 1.5, y(high), 3, y(low) - y(high));
     const top = y(Math.max(open, close));
     g.fillRect(x - step * 0.34, top, step * 0.68, Math.max(3, y(Math.min(open, close)) - top));
   });
   g.globalAlpha = 1;
+  if (view.marks) drawMarks(g, view, { box, y, step, t }, true);
 
   if (view.path) drawPath(g, view, { box, y, from, last: y(bars.at(-1)[3]), t });
 
@@ -264,6 +406,7 @@ function draw(g, view, t) {
     g.moveTo(right, l.y);
     g.lineTo(right + 26, l.at);
     g.stroke();
+    if (solid && !l.now) round(g, right + 31, l.at - tall / 2 + 6, W - 48 - right - 26, tall, 14, 'rgba(5,5,20,.55)');
     round(g, right + 26, l.at - tall / 2, W - 48 - right - 26, tall, 14, l.now ? 'rgba(255,255,255,.12)' : l.c);
     const ink = l.now ? '#fff' : '#0c0c24';
     write(g, l.name, right + 44, l.at - 9, { size: 24, weight: 600, fill: ink, max: 220 });
@@ -272,6 +415,7 @@ function draw(g, view, t) {
   }
 
   // Foot
+  if (view.when) drawWhen(g, view);
   if (view.why) drawWhy(g, view);
   g.fillStyle = 'rgba(255,255,255,.14)';
   g.fillRect(48, H - 136, W - 96, 2);
@@ -283,6 +427,15 @@ function draw(g, view, t) {
 /** A picture that draws itself when it comes into view, with a button to save it. */
 export function tradeCard(view, { quiet } = {}) {
   const canvas = h('canvas', { width: W, height: heightOf(view), role: 'img' });
+  // The picture leans towards the pointer.
+  if (!quiet && !still.matches) {
+    canvas.addEventListener('pointermove', (e) => {
+      if (e.pointerType === 'touch') return;
+      const b = canvas.getBoundingClientRect();
+      canvas.style.transform = `perspective(1100px) rotateY(${((e.clientX - b.left) / b.width - 0.5) * 9}deg) rotateX(${(0.5 - (e.clientY - b.top) / b.height) * 7}deg)`;
+    });
+    canvas.addEventListener('pointerleave', () => { canvas.style.transform = ''; });
+  }
   canvas.setAttribute('aria-label', `${view.label} on ${view.market}. ${view.levels.map(([name, p]) => `${name} ${num(p, view.digits)}`).join(', ')}.`);
   const g = canvas.getContext('2d');
   const finish = () => draw(g, view, 1);

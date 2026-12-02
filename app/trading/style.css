@@ -370,6 +370,23 @@ dialog::backdrop { background: rgb(5 7 10 / .6); }
 .legend p { max-width: 80ch; margin-top: 12px; }
 .other .setup { margin-top: 16px; }
 
+.place canvas { transition: transform .18s ease-out; }
+.when { display: grid; gap: 8px; padding: 16px; border-radius: 14px; background: var(--bg); }
+.when > b { color: var(--soft); }
+.when.ready { background: color-mix(in srgb, #ffc66b 24%, var(--panel)); }
+.when.ready > b { color: var(--ink); }
+.when ol { display: grid; gap: 8px; padding: 0; list-style: none; counter-reset: w; }
+.side-card .when li { padding-left: 38px; min-height: 27px; counter-increment: w; }
+.side-card .when li::before { content: counter(w); left: 0; top: 0; display: grid; place-items: center; width: 27px; height: 27px; border-radius: 50%; background: var(--raised); color: var(--ink); font-size: 14px; }
+.side-card .when .done::before { content: '✓'; background: #0b7a65; color: #fff; }
+.times-now { display: grid; gap: 12px; padding: 20px 22px; border: 1px solid var(--line); border-radius: 16px; }
+.times-now h3 { font: 600 22px/1.25 Sora, Inter, sans-serif; }
+.tiles.jobs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.frames { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 10px; }
+.frames > div { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 12px; border-radius: 10px; background: var(--bg); }
+.frames .on { outline: 2px solid #d69a1c; }
+.frames .tug { margin: 0; height: 10px; }
+
 /* Fundamentals */
 .funda { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
 .funda > .panel { display: grid; gap: 14px; align-content: start; }
@@ -466,6 +483,8 @@ td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
   .result { padding: 0 12px 24px; gap: 12px; }
   #pictures { padding: 8px 16px 32px; }
   .side-card { padding: 12px; }
+  .tiles.jobs { grid-template-columns: minmax(0, 1fr); }
+  .verdict .kv { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .result > section { padding: 22px 16px; }
   .result > .verdict { padding: 28px 18px; }
   .sessions { grid-template-columns: minmax(0, 1fr); }

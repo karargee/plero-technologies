@@ -1,7 +1,7 @@
 // Turns the AI's ideas into something that can be placed: finds the market, gets its real prices,
 // checks each idea against them, and supplies the candles for the picture.
 import { orderFor, stateOf, tooFar, watchPlan } from '../../shared/trading/plan.js';
-import { readAction } from '../../shared/trading/action.js';
+import { bestTimeframe, readAction } from '../../shared/trading/action.js';
 import { atr, swingLevels } from '../../shared/trading/indicators.js';
 import { candles, markets } from './market.js';
 import { newsFor } from './fundamentals.js';
@@ -39,7 +39,17 @@ export function frameFor(printed, frames) {
 }
 
 const larger = { '1m': '15m', '5m': '1h', '15m': '4h', '30m': '4h', '1h': '4h', '4h': '1D' };
-const SHOWN = 70;
+const SHOWN = 52;
+
+const pack = (id, frame, data) => ({ id, symbol: data.symbol, frame, source: data.source, digits: data.digits, synthetic: Boolean(data.synthetic), closed: Boolean(data.closed), last: data.candles.at(-1).close, range: atr(data.candles).at(-1), candles: data.candles.slice(-SHOWN), levels: swingLevels(data.candles).map((l) => l.price) });
+
+async function scan(id, frames, digits) {
+  const byFrame = {};
+  await Promise.all(['15m', '1h', '4h', '1D'].filter((f) => frames.includes(f)).map(async (f) => {
+    byFrame[f] = (await candles(id, f).catch(() => null))?.candles;
+  }));
+  return bestTimeframe(byFrame, digits);
+}
 
 // The buy and the sell, worked out by fixed rules from live prices (shared/trading/action.js).
 async function bothSides(today, all, frames, analysis, strength) {
@@ -81,6 +91,7 @@ export async function place(analysis, { market, images, news, strength }) {
   let today = null; // the market now, even if the screenshot is old
   let why = null;
   let action = null;
+  let times = null;
   try {
     const { groups } = await markets();
     const found = market ? { id: market.symbol, frames: groups.find((g) => g.symbols.some((s) => s.id === market.symbol))?.frames ?? [] } : findMarket(groups, analysis.instrument);
@@ -93,10 +104,14 @@ export async function place(analysis, { market, images, news, strength }) {
       const range = atr(data.candles).at(-1);
       // An old screenshot, or a misread axis, must not be drawn over today's prices.
       const read = Number(String(analysis.last_price).replace(/[^\d.]/g, ''));
-      today = { id: found.id, symbol: data.symbol, frame, source: data.source, digits: data.digits, synthetic: Boolean(data.synthetic), closed: Boolean(data.closed), last, range, candles: data.candles.slice(-SHOWN), levels: swingLevels(data.candles).map((l) => l.price) };
-      action = await bothSides(today, data.candles, found.frames, analysis, strength);
+      const packed = pack(found.id, frame, data);
+      times = await scan(found.id, found.frames, data.digits);
+      // The pictures use the clearest timeframe. If none is clear, they stay on the one that was sent.
+      const use = times.best && times.best !== frame ? await candles(found.id, times.best).catch(() => null) : null;
+      today = use ? pack(found.id, times.best, use) : packed;
+      action = await bothSides(today, (use ?? data).candles, found.frames, analysis, strength);
       if (!market && read && Math.abs(read - last) > Math.max(12 * range, last * 0.004)) why = `The screenshot shows ${analysis.last_price}, but the price now is ${last}. It may be an old screenshot.`;
-      else live = today;
+      else live = packed;
     }
   } catch (err) {
     console.warn('[trading] no live prices for the picture:', String(err));
@@ -115,7 +130,7 @@ export async function place(analysis, { market, images, news, strength }) {
     // A buy stop sits above the price, so its stop loss may be above the price too.
     return [{ ...s, pro, order, state: order === 'stop' ? 'waiting' : stateOf(s.direction, s.plan, live.last) }];
   });
-  if (action) return { ...analysis, setups, live, why, watch: null, action, today };
+  if (action) return { ...analysis, setups, live, why, watch: null, action, today, times };
   if (setups.some((s) => s.plan)) return { ...analysis, setups, live, why, watch: null };
 
   // Nothing to place now, so show what would start a trade instead.

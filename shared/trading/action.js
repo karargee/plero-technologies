@@ -53,7 +53,7 @@ export function lastBreak(c) {
 }
 
 // A demand zone is the last falling candle before a strong rise. A supply zone is the reverse.
-// It counts until price closes through it. way: 1 for demand, -1 for supply.
+// It counts until price closes through it, and stays fresh while price is on its first visit. way: 1 for demand, -1 for supply.
 export function findZone(c, ranges, way) {
   const last = c.at(-1).close;
   const now = ranges.at(-1);
@@ -71,7 +71,7 @@ export function findZone(c, ranges, way) {
     if (later.some((x) => (x.close - end) * way < 0)) continue; // closed through: no longer a zone
     const away = (last - near) * way;
     if (away < -now * 0.2 || away > now * 7) continue;
-    zones.push({ i: k, near, end, fresh: !later.some((x) => (way > 0 ? x.low : x.high) * way <= near * way), away, kind: way > 0 ? 'Demand' : 'Supply' });
+    zones.push({ i: k, near, end, fresh: !later.slice(0, -5).some((x) => (way > 0 ? x.low : x.high) * way <= near * way), away, kind: way > 0 ? 'Demand' : 'Supply' });
   }
   return zones.sort((a, b) => Number(b.fresh) - Number(a.fresh) || a.away - b.away)[0] ?? null;
 }
@@ -87,10 +87,11 @@ function levelZone(c, turns, range, way) {
 }
 
 function planFor(c, turns, zones, range, way, tidy) {
+  const when = timing(c, way > 0 ? zones.demand : zones.supply, way);
   const last = c.at(-1).close;
   const zone = way > 0 ? zones.demand : zones.supply;
   const other = way > 0 ? zones.supply : zones.demand;
-  const touching = (last - zone.near) * way <= range * 0.15;
+  const touching = when.turned || (last - zone.near) * way <= range * 0.15;
   const entry = touching ? last : zone.near;
   const risk = Math.max((entry - (zone.end - way * range * 0.3)) * way, range * 0.8);
   const marks = [...turns.filter((s) => s.high === way > 0).map((s) => s.price), other.kind === 'Untested area' ? null : other.near]
@@ -99,9 +100,24 @@ function planFor(c, turns, zones, range, way, tidy) {
   const second = marks.find((r) => r >= Math.max(2, first + 0.5)) ?? Math.max(2, first + 1);
   const at = (r) => tidy(entry + way * risk * r);
   return {
-    direction: way > 0 ? 'long' : 'short', order: touching ? 'market' : 'limit', zone,
+    direction: way > 0 ? 'long' : 'short', order: touching ? 'market' : 'limit', zone, when,
     entry: tidy(entry), stop: tidy(entry - way * risk), targets: [first, second].map((r) => ({ price: at(r), r })),
   };
+}
+
+// When to act. Price must come to the zone, and a finished candle must then turn away from it. Until
+// both have happened there is nothing to do, however good the zone looks.
+function timing(c, zone, way) {
+  const done = c.slice(0, -1); // the last candle is still forming
+  const bar = done.at(-1);
+  // Only a return counts, not the candles that made the zone.
+  const touched = done.slice(Math.max(zone.i + REACH + 1, done.length - 4)).some((x) => (way > 0 ? x.low - zone.near : zone.near - x.high) <= 0);
+  const body = Math.abs(bar.close - bar.open);
+  const tail = way > 0 ? Math.min(bar.open, bar.close) - bar.low : bar.high - Math.max(bar.open, bar.close);
+  const before = done.at(-2);
+  const engulfs = (bar.close - (way > 0 ? before.high : before.low)) * way > 0;
+  const turned = touched && (bar.close - bar.open) * way > 0 && (bar.close - zone.near) * way > 0 && (engulfs || tail >= body);
+  return { touched, turned };
 }
 
 /** Price ran past an old turning point and closed back: stops were taken, then it turned. */
@@ -164,4 +180,23 @@ export function readAction({ candles: c, higher, higherFrame, digits, extra = []
     bad: facts.filter((f) => f.way === -way).map((f) => (way > 0 ? f.sell : f.buy)),
   });
   return { better: gap >= 3 ? 'buy' : gap <= -3 ? 'sell' : null, lean: gap > 0 ? 'buy' : gap < 0 ? 'sell' : null, points, buy: side(1), sell: side(-1), turns, broke, zones, last, range };
+}
+
+const order = ['15m', '1h', '4h', '1D'];
+const finer = { '15m': '5m', '1h': '15m', '4h': '1h' };
+
+/**
+ * Reads each timeframe and picks the one with the clearest side that agrees with the larger ones.
+ * byFrame: candles for each timeframe. Clearest means the biggest gap in points, not the most profitable.
+ */
+export function bestTimeframe(byFrame, digits) {
+  const frames = order.filter((f) => byFrame[f]?.length >= 60).map((frame) => {
+    const higherFrame = { '15m': '4h', '1h': '4h', '4h': '1D' }[frame];
+    const a = readAction({ candles: byFrame[frame], higher: byFrame[higherFrame], higherFrame, digits });
+    return a && { frame, buy: a.points.buy, sell: a.points.sell, better: a.better };
+  }).filter(Boolean);
+  const big = frames.filter((f) => f.frame === '4h' || f.frame === '1D').reduce((s, f) => s + Math.sign(f.buy - f.sell), 0);
+  const best = frames.filter((f) => finer[f.frame] && f.better && (f.better === 'buy' ? 1 : -1) * big > 0)
+    .sort((a, b) => Math.abs(b.buy - b.sell) - Math.abs(a.buy - a.sell))[0];
+  return { frames, best: best?.frame ?? null, direction: best ? { '15m': '4h', '1h': '4h', '4h': '1D' }[best.frame] : null, trigger: best ? finer[best.frame] : null };
 }

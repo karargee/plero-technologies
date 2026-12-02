@@ -14,7 +14,7 @@ import { brief, newsFor, readBis, readCalendar } from '../server/trading/fundame
 import { findMarket, frameFor } from '../server/trading/place.js';
 import { sessions, spikeChance, spikeStats, strengthOf, usualMove } from '../shared/trading/numbers.js';
 import * as gemini from '../server/trading/gemini.js';
-import { findSwings, findZone, lastBreak, readAction, structureOf } from '../shared/trading/action.js';
+import { bestTimeframe, findSwings, lastBreak, readAction, structureOf } from '../shared/trading/action.js';
 import { atr, bollinger, ema, macd, readings, rsi, swingLevels } from '../shared/trading/indicators.js';
 
 const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
@@ -437,4 +437,31 @@ test('the rules are the same for both sides: an upside-down chart gives the mirr
     assert.deepEqual([a.points.buy, a.points.sell], [b.points.sell, b.points.buy]);
     assert.ok(Math.abs(a.buy.entry - (300 - b.sell.entry)) < 0.001 && Math.abs(a.buy.stop - (300 - b.sell.stop)) < 0.001);
   }
+});
+
+test('an entry needs the zone to be reached and a finished candle to turn from it', () => {
+  // Rise, strong push from a falling candle (demand), drift back to it.
+  const base = walk([100, 104, 101, 107, 103, 110, 106, 113, 109, 116, 112, 112]);
+  const candle = (open, close, low = Math.min(open, close) - 0.1, high = Math.max(open, close) + 0.1) => ({ open, close, low, high });
+  const push = [candle(112, 111), candle(111, 114), candle(114, 117), candle(117, 119), candle(119, 118.5), candle(118.5, 118.8)];
+  const far = readAction({ candles: [...base, ...push], digits: 2 });
+  assert.equal(far.zones.demand.kind, 'Demand');
+  assert.deepEqual(far.buy.when, { touched: false, turned: false });
+  const back = [candle(118.8, 117), candle(117, 116), candle(116, 113.5), candle(113.5, 112.2, 111.8)];
+  assert.deepEqual(readAction({ candles: [...base, ...push, ...back, candle(112.2, 112.3)], digits: 2 }).buy.when, { touched: true, turned: false });
+  const turn = candle(112.2, 113.9, 111.6);
+  const ready = readAction({ candles: [...base, ...push, ...back, turn, candle(113.9, 114)], digits: 2 });
+  assert.deepEqual(ready.buy.when, { touched: true, turned: true });
+  assert.equal(ready.buy.order, 'market');
+  // The same turning candle does not count while it is still forming.
+  assert.equal(readAction({ candles: [...base, ...push, ...back, turn], digits: 2 }).buy.when.turned, false);
+});
+
+test('the best timeframe must agree with the larger ones', () => {
+  const up = walk(rising), down = walk(falling);
+  const all = bestTimeframe({ '15m': up, '1h': up, '4h': up, '1D': up });
+  assert.ok(['15m', '1h', '4h'].includes(all.best) && all.direction && all.trigger);
+  assert.equal(bestTimeframe({ '15m': down, '4h': up, '1D': up }).best, '4h');
+  assert.equal(bestTimeframe({ '15m': up, '1h': up, '4h': down, '1D': up }).best, null);
+  assert.equal(bestTimeframe({}).best, null);
 });

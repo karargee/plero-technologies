@@ -1,7 +1,7 @@
 // Shows a finished analysis: what the trade says, where it could go, and what to learn from it.
 import { $, root, h, price, cap, kv, size, keep, remember, position, arrive, pleroAtWork } from './ui.js';
 import { openStrategy, strategyName } from './library.js';
-import { tradeCard, tradeView, sideView, watchView, orderName, digitsFor } from './tradecard.js';
+import { tradeCard, tradeView, sideView, watchView, whenFor, orderName, digitsFor } from './tradecard.js';
 import { planTrade } from './journal.js';
 import { prose } from './research.js';
 
@@ -82,11 +82,15 @@ function sideCard(side, a) {
   const plan = action[side];
   const best = action.better === side;
   const d = digitsFor(today);
+  const when = whenFor(side, a);
   const row = (name, p, cls) => h('div', { class: cls }, h('dt', {}, name), h('dd', { class: 'num' }, price(p, d)));
   const list = (items, cls) => items.length > 0 && h('ul', { class: cls }, items.map((x) => h('li', {}, x)));
   return h('article', { class: `side-card ${side} ${best ? 'best' : ''}` },
     h('header', {}, h('h3', {}, side === 'buy' ? 'If you buy' : 'If you sell'), h('span', { class: 'badge' }, best ? 'Better choice' : action.better ? 'Weaker side' : action.against ? 'Mixed signals' : 'No clear winner')),
     show(sideView(side, { action, today, market: today.symbol })),
+    h('section', { class: `when ${when.ready ? 'ready' : ''}` }, h('h4', {}, 'When to enter'), h('b', {}, { true: 'The signal is there now' }[when.ready] ?? cap(when.state.toLowerCase())),
+      h('ol', {}, when.steps.map(([text, done]) => h('li', { class: done ? 'done' : '' }, text, done && h('span', { class: 'sr' }, ' (done)'))))),
+    plan.zone.kind === 'Untested area' && h('p', { class: 'hint' }, 'Price has not turned near here before, so this is the weakest kind of entry.'),
     h('dl', { class: 'orders' },
       row(plan.order === 'market' ? `${side === 'buy' ? 'Buy' : 'Sell'} now, near` : `${side === 'buy' ? 'Buy' : 'Sell'} limit at`, plan.entry, ''), row('Stop loss (SL)', plan.stop, 'loss'),
       plan.targets.map((t, i) => row(`Take profit ${i + 1} (TP${i + 1})`, t.price, 'gain'))),
@@ -95,19 +99,34 @@ function sideCard(side, a) {
     h('button', { class: 'btn', type: 'button', onclick: () => planTrade({ market: today.symbol, side: plan.direction, entry: plan.entry, stop: plan.stop, target: plan.targets[0].price, note: `${plan.zone.kind}, ${a.action.points[side]} points for` }) }, 'Save to my journal'));
 }
 
+// Which timeframe is clearest now, and what to use each one for.
+function timeframes(a) {
+  const { times } = a;
+  if (!times?.frames.length) return null;
+  const job = times.best && [['Direction', times.direction, 'See which way the market is going'], ['Trade', times.best, 'Find the zone, the stop loss and the take profit'], ['Entry', times.trigger, 'Watch for the turn, for a closer look at the entry']];
+  return h('section', { class: 'times-now' },
+    h('h3', {}, times.best ? `Best timeframe now: ${times.best}` : 'No timeframe is clear now'),
+    h('p', {}, times.best ? `The ${times.best} chart has the clearest side that agrees with the larger ones, so the pictures use it.` : `The timeframes disagree, so waiting is better. The pictures use ${a.today.frame}.`),
+    job && h('dl', { class: 'tiles jobs' }, job.map(([k, v, t]) => h('div', {}, h('dt', {}, k), h('dd', {}, v), h('small', {}, t)))),
+    h('div', { class: 'frames' }, times.frames.map((f) => h('div', { class: f.frame === times.best ? 'on' : '' }, h('b', {}, f.frame),
+      h('div', { class: 'tug' }, h('i', { class: 'gain', style: `flex-grow:${f.buy || 0.15}` }), h('i', { class: 'loss', style: `flex-grow:${f.sell || 0.15}` })),
+      h('span', {}, f.better === 'buy' ? 'Buyers' : f.better === 'sell' ? 'Sellers' : 'Unclear')))));
+}
+
 function bothSides(a) {
   const { action, today } = a;
   const { buy, sell } = action.points;
   const name = { buy: 'Buying', sell: 'Selling' };
   const say = action.better ? `${name[action.better]} is the better choice right now`
     : action.against ? 'Mixed signals: waiting is better' : 'No clear winner: waiting is better';
-  const more = action.better ? `Price action gives buying ${buy} points and selling ${sell}. If you take a trade, take the ${action.better} and leave the other one.`
+  const more = action.better ? `Price action gives buying ${buy} points and selling ${sell}. ${action[action.better].when.turned ? 'The entry signal is there now.' : 'Do not enter yet: wait for the steps under the picture.'}`
     : action.against ? `The chart rules lean towards ${action.lean === 'buy' ? 'buying' : 'selling'} (${buy} points for buying, ${sell} for selling), but your screenshot reads the other way.`
       : `Price action gives buying ${buy} points and selling ${sell}. One side needs at least 3 more than the other to be called better.`;
   return [
     h('div', { class: `winner ${action.better ?? ''}` }, h('h3', {}, say), h('p', {}, more),
       h('div', { class: 'tug', role: 'img', 'aria-label': `${buy} points for buying, ${sell} for selling` }, h('i', { class: 'gain', style: `flex-grow:${buy || 0.15}` }), h('i', { class: 'loss', style: `flex-grow:${sell || 0.15}` })),
       h('div', { class: 'ends' }, h('span', {}, `Buy ${buy}`), h('span', {}, `Sell ${sell}`))),
+    timeframes(a),
     a.why && h('p', { class: 'late' }, `${a.why} The pictures below use the prices now.`),
     h('p', { class: 'hint' }, `Drawn on live ${today.symbol} prices from ${today.source}. Your broker's prices can be slightly different, so check them first.${today.closed ? ' This market is closed now.' : ''}`),
     h('div', { class: 'duo' }, sideCard('buy', a), sideCard('sell', a)),
@@ -118,7 +137,7 @@ function bothSides(a) {
         ['Demand, Supply', 'Where price left fast before. Buyers may be waiting at demand and sellers at supply.'], ['White arrow', 'The route price must take for the idea to work. It is not a forecast.'],
       ].map(([k, v]) => h('div', {}, h('dt', {}, k), h('dd', {}, v)))),
       h('p', {}, 'Points come from fixed rules: 2 each for structure, the last break and the larger timeframe, and 1 each for the averages, momentum, place in the range, sweeps, fresh zones, currency strength and your screenshot. They are not a chance of winning.'),
-      h('p', {}, 'We tested these rules on past prices of gold, forex, Bitcoin and Volatility 75. Over 1,007 trades the better side won 37% of the time and came out about even before costs. Use them to see the chart clearly and to limit losses, not as a promise of profit.')),
+      h('p', {}, 'No zone is sure to hold. We tested these rules on past prices of gold, forex, Bitcoin and Volatility 75. With a limit order at the zone, the better side won 38% of 1,052 trades. Waiting for a candle to turn first, it won 40% of 664. Both lost a little on average, even before costs. Use them to be patient and to limit losses, not as a promise of profit.')),
     today.synthetic && h('p', { class: 'hint' }, /boom/i.test(today.symbol) ? 'Boom spikes upward without warning, and a spike can jump past the stop loss of a sell.' : /crash/i.test(today.symbol) ? 'Crash drops without warning, and a drop can jump past the stop loss of a buy.' : 'This index comes from a random number generator, so these marks have no proven edge on it.'),
     a.setups.length > 0 && h('details', { class: 'other' }, h('summary', {}, `${a.setups.length === 1 ? 'One more idea' : `${a.setups.length} more ideas`} from the strategy library`), a.setups.map((s) => setupRow(s, a))),
   ];
