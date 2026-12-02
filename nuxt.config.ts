@@ -11,6 +11,8 @@ export default defineNuxtConfig({
     '/admin/**': { ssr: false, headers: { 'X-Robots-Tag': 'noindex, nofollow' } },
     '/admin': { ssr: false, headers: { 'X-Robots-Tag': 'noindex, nofollow' } },
   },
+  // Reading a chart can take a couple of minutes.
+  nitro: { vercel: { functions: { maxDuration: 300 } } },
   // Server-only secrets come from env vars (NUXT_*). Public values (NUXT_PUBLIC_*) are sent to browsers.
   runtimeConfig: {
     resendApiKey: '',
@@ -18,6 +20,9 @@ export default defineNuxtConfig({
     contactFrom: 'Plero Website <onboarding@resend.dev>',
     /** Supabase service-role key, server only, never exposed. Used to save contact messages. */
     supabaseServiceKey: '',
+    /** AI requests allowed per day on /trading, for each visitor and for the whole site. */
+    aiPerVisitor: 6,
+    aiPerSite: 40,
     public: {
       // Public by design (Row Level Security protects the data). Env vars
       // NUXT_PUBLIC_SUPABASE_URL / NUXT_PUBLIC_SUPABASE_ANON_KEY override these if set.

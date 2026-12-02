@@ -12,6 +12,24 @@ Live charts stream from Deriv's public WebSocket feed
 (`wss://api.derivws.com/trading/v1/options/ws/public`) — no API key needed. Logic is in
 `app/composables/useDeriv.ts`; the chart is `app/components/deriv/DerivChart.vue`.
 
+## Trading tools (`/trading`)
+
+Check my trade, Strategies, Research, Journal and Advanced chart. The browser code is in `app/trading/`,
+the strategy library in `shared/trading/strategies.js`, and the server code in `server/trading/` and
+`server/api/trading/`. Journals and research are saved in each visitor's own browser.
+
+Strategies, the journal and the chart need no setup. Check my trade and Research use the Claude API,
+which costs money, so they stay off until all three of these are in place:
+
+1. Run `supabase/003_ai_usage.sql` in the Supabase SQL Editor (it counts requests for the daily limits).
+2. `NUXT_SUPABASE_SERVICE_KEY` in Vercel.
+3. `ANTHROPIC_API_KEY` in Vercel, then redeploy. Set a monthly spend limit at https://platform.claude.com.
+
+`/api/trading/status` says which step is missing. The limits are 6 requests a day per visitor and 40 for
+the whole site. Change them with `NUXT_AI_PER_VISITOR` and `NUXT_AI_PER_SITE`.
+
+`npm run build` then `npm test` tests it all against stand-ins, with no keys and no cost.
+
 ## Run locally
 
 ```bash

@@ -93,6 +93,31 @@ export const pagesDefaults = {
     title: 'Live Deriv markets',
     text: 'Real-time prices streamed from Deriv. Pick a market, switch between ticks and 1-minute candles.',
   } as Heading,
+  tradeCheck: {
+    eyebrow: 'Trading tools',
+    title: 'Send a screenshot of your trade.',
+    text: 'Find out what it is saying, which strategies fit, where a trade could go, and why. Add the same market on two or three timeframes for the fullest answer.',
+  } as Heading,
+  strategies: {
+    eyebrow: 'Trading tools',
+    title: 'Strategy library',
+    text: 'The rules of published trading methods in plain words, each with a diagram and an honest note on when it fails.',
+  } as Heading,
+  research: {
+    eyebrow: 'Trading tools',
+    title: 'Research any method or trader',
+    text: 'Ask a question. The AI searches the web, separates evidence from claims, and gives you a write-up with its sources.',
+  } as Heading,
+  journal: {
+    eyebrow: 'Trading tools',
+    title: 'Trade journal',
+    text: 'Work out your size before you enter, then record how it ended. Your journal is private and stays in this browser. R is your result divided by what you risked.',
+  } as Heading,
+  chart: {
+    eyebrow: 'Trading tools',
+    title: 'Advanced chart',
+    text: 'Forex, Deriv synthetics, gold, indices, crypto and shares, with indicators, plain readings and a 3D view.',
+  } as Heading,
   tools: {
     eyebrow: 'Tools',
     title: 'Free calculators for Deriv traders.',

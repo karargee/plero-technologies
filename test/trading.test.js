@@ -1,0 +1,262 @@
+// Tests for the trading tools. Run "npm run build" first, then "npm test".
+// They start the built site against local stand-ins for Claude and Supabase, so they need no keys
+// and cost nothing.
+import test, { before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import { spawn } from 'node:child_process';
+import { strategies, strategyIds } from '../shared/trading/strategies.js';
+import { buildPlan, finishAnalysis, readScale } from '../shared/trading/plan.js';
+import { newTrade, closeTrade } from '../shared/trading/journal.js';
+import { fromDeriv, fromTwelveData, groupDeriv } from '../server/trading/market.js';
+import { candleTable } from '../server/trading/claude.js';
+import { atr, bollinger, ema, macd, readings, rsi, swingLevels } from '../app/trading/indicators.js';
+
+const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+const answer = {
+  is_chart: true, instrument: 'BTCUSD', plain_words: 'p', together: 't', scenarios: [], lessons: [],
+  readings: [{ image: 1, timeframe: '1h', trend: 'down', says: 's', axis: [{ price: 120, y: 20 }, { price: 100, y: 50 }, { price: 80, y: 80 }] }], last_price: '100', bias: 'bearish', confidence: 'low',
+  headline: 'h', structure: 's', observations: [], levels: [], cannot_see: [],
+  checks: [{ strategy_id: 'flag', fit: 'partial', reason: 'r' }],
+  setups: [{ strategy_id: 'flag', image: 1, order: 'stop', mistake: 'm', rules_say: 'rs', direction: 'short', why: 'w', trigger: 't', entry: 100, stop: 110, targets: [70, 90, 105], invalidation: 'i' }],
+};
+
+let claude, supabase, site, base, reply;
+let allow = 'ok'; // what the daily limit answers
+const seen = [];
+const counted = [];
+const shot = (timeframe = '') => ({ data: png, width: 200, height: 100, timeframe });
+const msg = (content, stop_reason = 'end_turn') => ({ status: 200, body: { id: 'm', type: 'message', role: 'assistant', model: 'x', content, stop_reason, usage: { input_tokens: 1, output_tokens: 1 } } });
+const listen = (s) => new Promise((ok) => s.listen(0, '127.0.0.1', () => ok(s.address().port)));
+const send = (url, body, headers) => fetch(base + url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
+const read = async (req) => { let raw = ''; for await (const c of req) raw += c; return raw ? JSON.parse(raw) : null; };
+
+before(async () => {
+  claude = http.createServer(async (req, res) => {
+    seen.push({ headers: req.headers, body: await read(req) });
+    const r = typeof reply === 'function' ? reply() : reply;
+    res.writeHead(r.status, { 'content-type': 'application/json', 'x-should-retry': 'false' }).end(JSON.stringify(r.body));
+  });
+  supabase = http.createServer(async (req, res) => {
+    const body = await read(req);
+    if (!req.url.endsWith('/rpc/use_ai')) return res.writeHead(404).end('{}');
+    counted.push({ body, key: req.headers.apikey });
+    if (allow === 'broken') return res.writeHead(404).end('{"message":"no such function"}');
+    res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(body.p_site_max <= 0 ? 'site' : allow));
+  });
+  const spare = http.createServer();
+  const port = await listen(spare);
+  await new Promise((ok) => spare.close(ok));
+  base = `http://127.0.0.1:${port}`;
+  site = spawn(process.execPath, ['.output/server/index.mjs'], {
+    stdio: ['ignore', 'ignore', 'ignore'],
+    env: {
+      ...process.env, PORT: String(port), HOST: '127.0.0.1', TWELVEDATA_API_KEY: '',
+      ANTHROPIC_API_KEY: 'test', ANTHROPIC_BASE_URL: `http://127.0.0.1:${await listen(claude)}`,
+      NUXT_PUBLIC_SUPABASE_URL: `http://127.0.0.1:${await listen(supabase)}`, NUXT_SUPABASE_SERVICE_KEY: 'sb_secret_test',
+    },
+  });
+  for (let i = 0; i < 100; i++) {
+    if (await fetch(`${base}/robots.txt`).then((r) => r.ok, () => false)) return;
+    await new Promise((ok) => setTimeout(ok, 100));
+  }
+  throw new Error('The built site did not start. Run "npm run build" first.');
+});
+after(() => {
+  site.kill();
+  for (const s of [claude, supabase]) { s.close(); s.closeAllConnections(); }
+});
+
+test('every library diagram has its stop and target on the correct sides', () => {
+  assert.equal(new Set(strategyIds).size, strategies.length);
+  for (const { id, diagram: d, by, origin } of strategies) {
+    assert.ok(buildPlan(d.side, d.e, d.s, [d.t]), id);
+    assert.ok(by && origin, id);
+  }
+});
+
+test('risk and reward are computed, and impossible plans are rejected', () => {
+  assert.deepEqual(buildPlan('long', 100, 95, [120, 110, 90]).targets, [{ price: 110, r: 2 }, { price: 120, r: 4 }]);
+  assert.equal(buildPlan('long', 100, 105, [110]), null);
+  assert.equal(buildPlan('short', 100, 95, [90]), null);
+  assert.equal(buildPlan('long', 0, 0, []), null);
+});
+
+test('strategies the model skipped are marked, not hidden', () => {
+  const { checks } = finishAnalysis(answer, [100]);
+  assert.equal(checks.length, strategies.length);
+  assert.equal(checks.filter((c) => c.fit === 'not_checked').length, strategies.length - 1);
+});
+
+test('trades are planned and closed once', () => {
+  assert.throws(() => newTrade({ market: 'X', side: 'long', entry: 100, stop: 105, target: 120 }), /stop goes below/);
+  const t = newTrade({ market: 'X', side: 'short', entry: 100, stop: 105, target: 85, units: 2 });
+  assert.equal(t.planned, 3);
+  const done = closeTrade(t, 90);
+  assert.equal(done.r, 2);
+  assert.throws(() => closeTrade(done, 90), /already closed/);
+});
+
+test('every trading page opens, and unknown ones do not', async () => {
+  for (const p of ['', '/strategies', '/research', '/journal', '/chart']) {
+    const res = await fetch(`${base}/trading${p}`);
+    assert.equal(res.status, 200, p);
+    assert.match(await res.text(), /Check my trade/);
+  }
+  assert.equal((await fetch(`${base}/trading/nope`)).status, 404);
+});
+
+test('a chart goes through to the API and back, and is counted', async () => {
+  reply = msg([{ type: 'text', text: JSON.stringify(answer) }]);
+  const n = counted.length;
+  const res = await send('/api/trading/analyse', { images: [shot('1h'), shot('<x>')], note: 'swing' });
+  const out = await res.json();
+  assert.equal(res.status, 200, JSON.stringify(out));
+  assert.deepEqual(out.setups[0].plan.targets, [{ price: 90, r: 1 }, { price: 70, r: 3 }]);
+  assert.equal(counted.length, n + 1);
+  assert.equal(counted.at(-1).key, 'sb_secret_test');
+  assert.match(counted.at(-1).body.p_visitor, /^[0-9a-f]{32}$/);
+  assert.equal(counted.at(-1).body.p_visitor_max, 6);
+  assert.equal(counted.at(-1).body.p_site_max, 40);
+  const { body, headers } = seen.at(-1);
+  const parts = body.messages[0].content;
+  assert.deepEqual(parts.map((p) => p.type), ['text', 'image', 'text', 'image', 'text']);
+  assert.match(parts[0].text, /Screenshot 1, 200 by 100 pixels.*1h timeframe/);
+  assert.doesNotMatch(parts[2].text, /<x>/);
+  assert.match(parts[4].text, /swing/);
+  assert.ok(Math.abs(out.readings[0].scale.top - 133.333) < 0.01);
+  assert.equal(body.output_config.format.type, 'json_schema');
+  assert.match(headers['anthropic-beta'], /server-side-fallback-2026-07-01/);
+});
+
+test('nothing is sent to Claude past the limit, or when counting fails', async () => {
+  const n = seen.length;
+  for (const [state, status, text] of [['visitor', 429, /your 6 AI requests/], ['site', 429, /limit for today/], ['broken', 503, /not switched on/]]) {
+    allow = state;
+    for (const [url, body] of [['analyse', { images: [shot()] }], ['ask', { images: [shot()], question: 'Q' }], ['research', { question: 'Turtles' }]]) {
+      const res = await send(`/api/trading/${url}`, body);
+      assert.equal(res.status, status);
+      assert.match((await res.json()).error, text);
+    }
+  }
+  allow = 'ok';
+  assert.equal(seen.length, n);
+});
+
+test('bad input is neither counted nor sent', async () => {
+  const n = [seen.length, counted.length];
+  assert.equal((await send('/api/trading/analyse', {})).status, 400);
+  assert.equal((await send('/api/trading/analyse', { images: [{ ...shot(), data: Buffer.from('<svg>').toString('base64') }] })).status, 415);
+  assert.equal((await send('/api/trading/analyse', { images: Array(5).fill(shot()) })).status, 400);
+  assert.equal((await send('/api/trading/ask', { images: [shot()], question: ' ' })).status, 400);
+  assert.equal((await send('/api/trading/research', { question: 'x' })).status, 400);
+  assert.deepEqual([seen.length, counted.length], n);
+});
+
+test('the status says when the AI is ready and never shows a key', async () => {
+  const text = await fetch(`${base}/api/trading/status`).then((r) => r.text());
+  assert.deepEqual(JSON.parse(text), { ready: true, perDay: 6, missing: [] });
+});
+
+test('follow-up questions carry the conversation', async () => {
+  reply = msg([{ type: 'text', text: 'Because of the swing low.' }]);
+  const res = await send('/api/trading/ask', { images: [shot('4h')], analysis: { headline: 'H' }, history: [{ question: 'Q1', answer: 'A1' }], question: 'Q2' });
+  assert.deepEqual(await res.json(), { text: 'Because of the swing low.' });
+  const { messages } = seen.at(-1).body;
+  assert.deepEqual(messages.map((m) => m.role), ['user', 'assistant', 'user']);
+  assert.equal(messages[0].content.at(-1).text, 'Q1');
+  assert.equal(messages[2].content, 'Q2');
+});
+
+test('API failures become readable messages', async () => {
+  reply = { status: 401, body: { type: 'error', error: { type: 'authentication_error', message: 'no' } } };
+  const images = [shot()];
+  const res = await send('/api/trading/analyse', { images });
+  assert.equal(res.status, 502);
+  assert.match((await res.json()).error, /not set up correctly/);
+  reply = msg([], 'refusal');
+  assert.equal((await send('/api/trading/analyse', { images })).status, 422);
+  reply = msg([{ type: 'text', text: '{"is_chart":' }], 'max_tokens');
+  const cut = await send('/api/trading/analyse', { images });
+  assert.equal(cut.status, 502);
+  assert.match((await cut.json()).error, /incomplete/);
+});
+
+test('research resumes after a pause and cites its sources', async () => {
+  const replies = [
+    msg([{ type: 'text', text: 'Let me look.' }, { type: 'server_tool_use', id: 's1', name: 'web_search', input: {} }], 'pause_turn'),
+    msg([
+      { type: 'web_search_tool_result', tool_use_id: 's1', content: [{ type: 'web_search_result', url: 'https://a.test', title: 'A', encrypted_content: '' }] },
+      { type: 'text', text: '## Rules\n' },
+      { type: 'text', text: 'They used 2N stops.', citations: [{ type: 'web_search_result_location', url: 'https://a.test', title: 'A', cited_text: '', encrypted_index: '' }] },
+    ]),
+  ];
+  reply = () => replies.shift();
+  const out = await (await send('/api/trading/research', { question: 'Turtle Traders' })).json();
+  assert.equal(out.text, '## Rules\nThey used 2N stops.[[1]]');
+  assert.deepEqual(out.sources, [{ url: 'https://a.test', title: 'A' }]);
+  assert.equal(seen.at(-1).body.messages.length, 2);
+});
+
+test('bad market requests are refused without calling a provider', async () => {
+  const get = (q) => fetch(`${base}/api/trading/candles?${q}`).then((r) => r.status);
+  assert.equal(await get('symbol=%3Cx%3E&frame=4h'), 400);
+  assert.equal(await get('symbol=BTC/USD&frame=1W'), 400);
+  assert.equal(await get('symbol=MSFT&frame=1D'), 403);
+  assert.equal(await get('symbol=deriv:R_75&frame=9h'), 400);
+});
+
+test('market data is put in time order and errors are explained', () => {
+  const out = fromTwelveData({ values: [
+    { datetime: '2026-12-01 08:00:00', open: '2', high: '3', low: '1', close: '2.5' },
+    { datetime: '2026-12-01 04:00:00', open: '1', high: '2', low: '1', close: '2', volume: '9' },
+  ] });
+  assert.deepEqual(out.map((c) => c.close), [2, 2.5]);
+  assert.equal(out[0].time, Date.UTC(2026, 11, 1, 4));
+  assert.throws(() => fromTwelveData({ code: 400 }), /no chart/);
+});
+
+test('Deriv markets are grouped once each and candles are converted', () => {
+  const s = (underlying_symbol, market, submarket) => ({ underlying_symbol, underlying_symbol_name: underlying_symbol, market, submarket });
+  const groups = groupDeriv([s('R_75', 'synthetic_index', 'random_index'), s('frxEURUSD', 'forex', 'major_pairs'), s('R_9', 'synthetic_index', 'random_index'), s('NEW', 'synthetic_index', 'new_kind')]);
+  assert.deepEqual(groups.map((g) => [g.name, g.symbols.map((x) => x.id)]), [
+    ['Forex major pairs', ['deriv:frxEURUSD']],
+    ['Deriv Volatility indices', ['deriv:R_9', 'deriv:R_75']],
+    ['Deriv other synthetics', ['deriv:NEW']],
+  ]);
+  assert.deepEqual(fromDeriv([{ epoch: 60, open: '1', high: 2, low: 1, close: 1.5 }]), [{ time: 60000, open: 1, high: 2, low: 1, close: 1.5 }]);
+});
+
+test('indicators match hand-worked values', () => {
+  const up = Array.from({ length: 60 }, (_, i) => i + 1);
+  assert.deepEqual(ema([1, 2, 3, 5], 3), [null, null, 2, 3.5]);
+  assert.equal(rsi(up).at(-1), 100);
+  assert.equal(rsi(Array(20).fill(5)).at(-1), 50);
+  assert.deepEqual(rsi([1, 2, 1, 2], 2), [null, null, 50, 75]);
+  const b = bollinger([1, 3], 2);
+  assert.deepEqual([b.lower[1], b.mid[1], b.upper[1]], [0, 2, 4]);
+  assert.ok(Math.abs(macd(up).line.at(-1) - 7) < 1e-9);
+  assert.equal(atr([{ high: 2, low: 1, close: 1 }, { high: 5, low: 4, close: 5 }], 2)[1], 2.5);
+});
+
+test('readings find the trend and the nearest levels', () => {
+  const wave = Array.from({ length: 160 }, (_, i) => {
+    const mid = 100 + 10 * Math.sin(i / 8);
+    return { open: mid, close: mid, high: mid + 0.5, low: mid - 0.5 };
+  });
+  const r = readings(wave);
+  assert.ok(Math.abs(r.support.price - 89.5) < 0.5 && Math.abs(r.resistance.price - 110.5) < 0.5);
+  assert.ok(swingLevels(wave).length < 5);
+});
+
+test('the candle table gives exact prices', () => {
+  const t = candleTable({ symbol: 'EUR/USD', frame: '1h', digits: 5, candles: [{ time: 0, open: 1.1, high: 1.2, low: 1, close: 1.15 }] });
+  assert.match(t, /1970-01-01T00:00,1.10000,1.20000,1.00000,1.15000$/);
+});
+
+test('lines are only drawn when the axis labels agree', () => {
+  const axis = [{ price: 50, y: 100 }, { price: 40, y: 300 }, { price: 30, y: 500 }];
+  assert.deepEqual(readScale(axis, 600), { top: 55, bottom: 25 });
+  assert.equal(readScale(axis.slice(0, 2), 600), null);
+  assert.equal(readScale([axis[0], { price: 40, y: 330 }, axis[2]], 600), null); // one label misread
+});

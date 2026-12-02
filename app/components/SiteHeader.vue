@@ -6,7 +6,36 @@ const open = ref(false)
 const scrolled = ref(false)
 const route = useRoute()
 
-watch(() => route.fullPath, () => (open.value = false))
+// Dropdowns: one open at a time. They open on click or tap, and on hover with a mouse.
+const menu = ref('')
+const headerEl = ref<HTMLElement>()
+const inside = (item: (typeof nav)[number]) => item.children?.some((c) => c.to === route.path) ?? false
+let hovered = '' // the menu a mouse is over: clicking it must not close what hovering opened
+function toggleMenu(label: string) {
+  menu.value = menu.value === label && hovered !== label ? '' : label
+}
+function hover(e: PointerEvent, label: string) {
+  if (e.pointerType !== 'mouse') return
+  hovered = label
+  menu.value = label
+}
+function toggleOpen() {
+  open.value = !open.value
+  menu.value = open.value ? (nav.find(inside)?.label ?? '') : ''
+}
+function onOutside(e: Event) {
+  if (!headerEl.value?.contains(e.target as Node)) menu.value = ''
+}
+function onKey(e: KeyboardEvent) {
+  if (e.key !== 'Escape' || !menu.value) return
+  headerEl.value?.querySelector<HTMLElement>('.header__nav [aria-expanded="true"]')?.focus()
+  menu.value = ''
+}
+
+watch(() => route.fullPath, () => {
+  open.value = false
+  menu.value = ''
+})
 
 function onScroll() {
   scrolled.value = window.scrollY > 8
@@ -14,19 +43,44 @@ function onScroll() {
 onMounted(() => {
   onScroll()
   window.addEventListener('scroll', onScroll, { passive: true })
+  document.addEventListener('pointerdown', onOutside)
+  document.addEventListener('keydown', onKey)
 })
-onBeforeUnmount(() => window.removeEventListener('scroll', onScroll))
+onBeforeUnmount(() => {
+  window.removeEventListener('scroll', onScroll)
+  document.removeEventListener('pointerdown', onOutside)
+  document.removeEventListener('keydown', onKey)
+})
 </script>
 
 <template>
-  <header class="header" :class="{ 'is-scrolled': scrolled || open }">
+  <header ref="headerEl" class="header" :class="{ 'is-scrolled': scrolled || open }">
     <div class="container header__inner">
       <BrandLogo />
 
       <nav class="header__nav" aria-label="Main">
-        <NuxtLink v-for="item in nav" :key="item.to" :to="item.to" class="header__link">
-          {{ item.label }}
-        </NuxtLink>
+        <template v-for="item in nav" :key="item.label">
+          <NuxtLink v-if="item.to" :to="item.to" class="header__link">{{ item.label }}</NuxtLink>
+          <div v-else class="menu" @pointerenter="hover($event, item.label)" @pointerleave="hover($event, '')">
+            <button
+              type="button"
+              class="header__link menu__btn"
+              :class="{ 'is-active': inside(item) }"
+              :aria-expanded="menu === item.label"
+              @click="toggleMenu(item.label)"
+            >
+              {{ item.label }} <AppIcon name="down" :size="16" />
+            </button>
+            <Transition name="drop">
+              <div v-if="menu === item.label" class="menu__panel">
+                <NuxtLink v-for="c in item.children" :key="c.to" :to="c.to" class="menu__link">
+                  <strong>{{ c.label }}</strong>
+                  <small>{{ c.hint }}</small>
+                </NuxtLink>
+              </div>
+            </Transition>
+          </div>
+        </template>
       </nav>
 
       <div class="header__actions">
@@ -36,7 +90,7 @@ onBeforeUnmount(() => window.removeEventListener('scroll', onScroll))
           type="button"
           :aria-expanded="open"
           aria-controls="mobile-nav"
-          @click="open = !open"
+          @click="toggleOpen"
         >
           <span class="sr-only">{{ open ? 'Close menu' : 'Open menu' }}</span>
           <AppIcon :name="open ? 'close' : 'menu'" />
@@ -47,9 +101,17 @@ onBeforeUnmount(() => window.removeEventListener('scroll', onScroll))
     <Transition name="drop">
       <nav v-if="open" id="mobile-nav" class="mobile-nav" aria-label="Mobile">
         <div class="container">
-          <NuxtLink v-for="item in nav" :key="item.to" :to="item.to" class="mobile-nav__link">
-            {{ item.label }}
-          </NuxtLink>
+          <template v-for="item in nav" :key="item.label">
+            <NuxtLink v-if="item.to" :to="item.to" class="mobile-nav__link">{{ item.label }}</NuxtLink>
+            <template v-else>
+              <button type="button" class="mobile-nav__link mobile-nav__btn" :aria-expanded="menu === item.label" @click="toggleMenu(item.label)">
+                {{ item.label }} <AppIcon name="down" :size="20" />
+              </button>
+              <div v-if="menu === item.label" class="mobile-nav__sub">
+                <NuxtLink v-for="c in item.children" :key="c.to" :to="c.to" class="mobile-nav__link">{{ c.label }}</NuxtLink>
+              </div>
+            </template>
+          </template>
           <a :href="deriv.signupUrl" target="_blank" rel="noopener" class="btn btn--primary btn--block">Register on Deriv</a>
         </div>
       </nav>
@@ -95,6 +157,62 @@ onBeforeUnmount(() => window.removeEventListener('scroll', onScroll))
   color: var(--ink);
   background: var(--surface-alt);
 }
+.menu {
+  position: relative;
+}
+.menu__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 0;
+  background: none;
+  line-height: inherit;
+  cursor: pointer;
+}
+.menu__btn svg,
+.mobile-nav__btn svg {
+  transition: transform 0.18s ease;
+}
+[aria-expanded='true'] > svg {
+  transform: rotate(180deg);
+}
+.menu__panel {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  width: 540px;
+  margin-left: -270px;
+  padding: 10px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-lg);
+}
+.menu__link {
+  display: grid;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  line-height: 1.4;
+}
+.menu__link strong {
+  font-size: 15px;
+  font-weight: 600;
+}
+.menu__link small {
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+.menu__link:hover,
+.menu__link.router-link-exact-active {
+  background: var(--indigo-50);
+}
+.menu__link.router-link-exact-active strong {
+  color: var(--indigo-600);
+}
+.header__link.is-active,
 .header__link.router-link-exact-active {
   color: var(--indigo-600);
   background: var(--indigo-50);
@@ -122,6 +240,8 @@ onBeforeUnmount(() => window.removeEventListener('scroll', onScroll))
   border-top: 1px solid var(--line);
   background: #fff;
   padding-block: 12px 20px;
+  max-height: calc(100dvh - 72px);
+  overflow-y: auto;
 }
 .mobile-nav .container {
   display: grid;
@@ -131,6 +251,21 @@ onBeforeUnmount(() => window.removeEventListener('scroll', onScroll))
   padding: 12px 4px;
   font-weight: 500;
   border-bottom: 1px solid var(--line);
+}
+.mobile-nav__btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+.mobile-nav__sub {
+  display: grid;
+  padding-left: 16px;
 }
 .mobile-nav__link.router-link-exact-active {
   color: var(--indigo-600);

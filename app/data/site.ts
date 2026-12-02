@@ -84,11 +84,32 @@ export const markets: Market[] = [
 
 export const featuredSymbols = ['R_75', 'R_100', 'BOOM1000', 'CRASH1000', 'stpRNG', 'frxEURUSD', 'frxXAUUSD', 'cryBTCUSD']
 
-export const nav = [
+export interface NavLink {
+  label: string
+  to: string
+  hint?: string
+}
+/** The pages under /trading. `view` is the matching section in app/trading/view.html. */
+export const tradingNav = [
+  { view: 'analyse', page: 'tradeCheck', label: 'Check my trade', to: '/trading', hint: 'Send a screenshot, get it explained' },
+  { view: 'strategies', page: 'strategies', label: 'Strategies', to: '/trading/strategies', hint: 'Published methods and their rules' },
+  { view: 'research', page: 'research', label: 'Research', to: '/trading/research', hint: 'Ask about any method or trader' },
+  { view: 'journal', page: 'journal', label: 'Journal', to: '/trading/journal', hint: 'Plan your size, record results' },
+  { view: 'chart', page: 'chart', label: 'Advanced chart', to: '/trading/chart', hint: 'Indicators, readings and 3D' },
+] as const
+
+/** Main menu. An item with `children` opens a dropdown. */
+export const nav: { label: string; to?: string; children?: readonly NavLink[] }[] = [
   { label: 'Deriv', to: '/deriv' },
   { label: 'Plero Pay', to: '/plero-pay' },
-  { label: 'Live charts', to: '/markets' },
-  { label: 'Tools', to: '/tools' },
+  {
+    label: 'Trading',
+    children: [
+      ...tradingNav,
+      { label: 'Live charts', to: '/markets', hint: 'Deriv prices, tick by tick' },
+      { label: 'Calculators', to: '/tools', hint: 'Position size, profit and Naira' },
+    ],
+  },
   { label: 'Guides', to: '/guides' },
   { label: 'Support', to: '/support' },
 ]
@@ -98,6 +119,7 @@ export const footerNav = [
   { label: 'Home', to: '/' },
   { label: 'About us', to: '/about' },
   { label: 'Deriv deposit & withdraw', to: '/deriv' },
+  { label: 'Check my trade', to: '/trading' },
   { label: 'Live charts', to: '/markets' },
   { label: 'Tools', to: '/tools' },
   { label: 'Guides', to: '/guides' },
