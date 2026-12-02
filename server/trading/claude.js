@@ -133,7 +133,7 @@ export async function analyseChart({ images, note, live, facts }) {
       ],
     }],
   }, deadline());
-  if (response.stop_reason === 'refusal') throw new UserError('The analysis service declined this image. Try a different screenshot.', 422);
+  if (response.stop_reason === 'refusal') throw new UserError('Plero declined this image. Try a different screenshot.', 422);
   if (response.stop_reason === 'max_tokens' || !response.parsed_output) throw new UserError('The analysis came back incomplete. Please try again.', 502);
   return finishAnalysis(response.parsed_output, images.length);
 }
@@ -168,7 +168,7 @@ export async function askAbout({ images, analysis, history, question }) {
       ]),
     ],
   }, deadline());
-  if (response.stop_reason === 'refusal') throw new UserError('The service declined this question. Try rewording it.', 422);
+  if (response.stop_reason === 'refusal') throw new UserError('Plero declined this question. Try rewording it.', 422);
   const text = response.content.filter((b) => b.type === 'text').map((b) => b.text).join('').trim();
   if (response.stop_reason !== 'end_turn' || !text) throw new UserError('The answer came back incomplete. Please try again.', 502);
   return text;
@@ -201,7 +201,7 @@ export async function research(question, facts) {
     if (response.stop_reason !== 'pause_turn') break;
     messages.push({ role: 'assistant', content: response.content });
   }
-  if (response.stop_reason === 'refusal') throw new UserError('The research service declined this question. Try rewording it.', 422);
+  if (response.stop_reason === 'refusal') throw new UserError('Plero declined this question. Try rewording it.', 422);
   if (response.stop_reason !== 'end_turn') throw new UserError('The research ran too long. Try a narrower question.', 502);
   return collectResearch(blocks);
 }
@@ -234,13 +234,13 @@ export function collectResearch(blocks) {
 
 export function explainError(err) {
   if (err instanceof UserError) return [err.status, err.message];
-  if (err instanceof Anthropic.AuthenticationError) return [502, 'The AI service is not set up correctly. Please tell us on WhatsApp.'];
-  if (err instanceof Anthropic.PermissionDeniedError) return [502, 'The AI service is not set up correctly. Please tell us on WhatsApp.'];
-  if (err instanceof Anthropic.RateLimitError) return [503, 'The analysis service is busy. Wait a minute and try again.'];
-  if (err instanceof Anthropic.BadRequestError) return [502, 'The analysis service could not take that request. Please try again later.'];
+  if (err instanceof Anthropic.AuthenticationError) return [502, 'This tool is not set up correctly. Please tell us on WhatsApp.'];
+  if (err instanceof Anthropic.PermissionDeniedError) return [502, 'This tool is not set up correctly. Please tell us on WhatsApp.'];
+  if (err instanceof Anthropic.RateLimitError) return [503, 'Plero is busy. Wait a minute and try again.'];
+  if (err instanceof Anthropic.BadRequestError) return [502, 'Plero could not take that request. Please try again later.'];
   if (err instanceof Anthropic.APIUserAbortError) return [504, 'That took too long. Please try again.'];
-  if (err instanceof Anthropic.APIConnectionError) return [502, 'Could not reach the analysis service. Please try again.'];
-  if (err instanceof Anthropic.APIError) return [502, 'The analysis service had a problem. Please try again.'];
+  if (err instanceof Anthropic.APIConnectionError) return [502, 'Plero could not be reached. Please try again.'];
+  if (err instanceof Anthropic.APIError) return [502, 'Something went wrong. Please try again.'];
   // The SDK throws its base error when an answer is cut off and cannot be parsed.
   if (err instanceof Anthropic.AnthropicError) return [502, 'The analysis came back incomplete. Please try again.'];
   if (err?.statusCode === 400) return [400, 'The request was not valid.'];

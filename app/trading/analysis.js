@@ -1,19 +1,19 @@
 // Shows a finished analysis: what the trade says, where it could go, and what to learn from it.
-import { $, root, h, price, cap, kv, size, keep, position, arrive } from './ui.js';
+import { $, root, h, price, cap, kv, size, keep, remember, position, arrive, pleroAtWork } from './ui.js';
 import { openStrategy, strategyName } from './library.js';
-import { tradeCard, orderName, digitsFor } from './tradecard.js';
+import { tradeCard, tradeView, watchView, orderName, digitsFor } from './tradecard.js';
 import { planTrade } from './journal.js';
 import { prose } from './research.js';
 
 const box = (...kids) => $('result').replaceChildren(h('div', { class: 'result', id: 'verdict' }, kids));
 const section = (title, cls, ...kids) => h('section', { class: cls }, h('div', { class: 'split' }, h('h2', {}, title)), kids);
 
-// While the AI reads, the visitor's own chart is shown being scanned.
+// While the chart is being read, it is shown being scanned.
 export function showReading(shots) {
   box(h('section', { class: 'reading' },
     h('div', { class: 'scan' }, h('img', { src: shots[0].url, alt: '' })),
-    h('div', {}, h('h2', { class: 'title' }, 'Reading your chart'),
-      h('p', {}, 'This usually takes under a minute. It can take up to four when the AI is busy.'),
+    h('div', {}, pleroAtWork('Plero is on it'), h('h2', { class: 'title' }, 'Reading your chart'),
+      h('p', {}, 'This usually takes about a minute, and up to four when it is busy. Keep this page open.'),
       h('ul', {}, ['The trend and key prices', 'Every strategy in the library', 'News, interest rates and currency strength', 'Live prices for your market', 'Where a trade could go, if anywhere'].map((t, i) => h('li', { style: `animation-delay:${i * 0.5}s` }, t))))));
   $('verdict').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 }
@@ -54,14 +54,52 @@ const states = {
   reached: 'Too late: the price has already reached the first target. Do not chase it.',
 };
 
+const marketOf = (a, live) => live?.symbol ?? (a.instrument === 'Not shown' ? 'Your market' : a.instrument);
+
+/* Every picture is kept in this browser, so it is still there after a refresh. */
+const KEEP = 8;
+function show(view) {
+  keep('pictures', [view, ...remember('pictures', [])].slice(0, KEEP));
+  return tradeCard(view);
+}
+
+// skip: how many of the newest are already on the page as part of the result.
+export function showPictures(skip = 0) {
+  const all = remember('pictures', []).slice(skip);
+  $('pictures').hidden = !all.length;
+  $('pictures').replaceChildren(h('div', { class: 'split' }, h('h2', {}, 'Your last pictures'),
+    h('button', { class: 'btn', type: 'button', onclick: () => { keep('pictures', []); showPictures(); } }, 'Clear them')),
+  h('p', { class: 'hint' }, 'Saved in this browser only. Prices move, so check an old picture against the price now before you use it.'),
+  h('div', { class: 'gallery' }, all.map((view) => {
+    try { return tradeCard(view, { quiet: true }); } catch { return null; } // one kept by an older version of the site
+  })));
+}
+
+// No good trade yet, so the picture shows what would start one.
+function watchRow(a) {
+  const { watch } = a;
+  const market = marketOf(a, watch.live);
+  const d = digitsFor(watch.live);
+  const num = (p) => h('b', { class: 'num' }, price(p, d));
+  const way = (title, plan, order, cls) => h('section', { class: `way ${cls}` }, h('h4', {}, title),
+    h('p', {}, `Place a ${order} at `, num(plan.entry), '.'), h('p', {}, 'Stop loss ', num(plan.stop), ', take profit ', num(plan.target), '.'));
+  return h('article', { class: 'setup' }, show(watchView(watch, { market })),
+    h('div', {},
+      h('header', {}, h('h3', {}, 'Wait for one of these')),
+      h('p', {}, 'There is no good trade at the price now. These are the prices where one could start, just past where the market turned before.'),
+      way('If price breaks upward', watch.buy, 'buy stop', 'gain'), way('If price breaks downward', watch.sell, 'sell stop', 'loss'),
+      h('p', { class: 'hint' }, 'If one opens, cancel the other. Each aims for twice what it risks. Breakouts often fail and come straight back, so keep the size small, or wait for a candle to close past the price first.'),
+      watch.live?.synthetic && h('p', { class: 'hint' }, 'This index comes from a random number generator, so a breakout on it has no proven edge.')));
+}
+
 function setupRow(s, a) {
   const { plan } = s;
   const { live } = a;
-  const market = live?.symbol ?? (a.instrument === 'Not shown' ? 'Your market' : a.instrument);
+  const market = marketOf(a, live);
   const passed = s.pro.filter((c) => c.ok).length;
   const para = (title, text) => h('p', {}, h('b', {}, title), text);
   return h('article', { class: 'setup' },
-    plan ? tradeCard(s, { live, market, method: strategyName(s.strategy_id) })
+    plan ? show(tradeView(s, { live, market, method: strategyName(s.strategy_id) }))
       : h('p', { class: 'error' }, 'The prices could not be read from your chart, so there is no picture for this idea. Send a screenshot that shows the price axis.'),
     h('div', {},
       h('header', {}, h('h3', {}, strategyName(s.strategy_id)), h('span', { class: `badge ${s.direction}` }, s.direction === 'long' ? 'Buy' : 'Sell')),
@@ -110,14 +148,14 @@ function chat(ask) {
   const log = h('div', { class: 'talk', 'aria-live': 'polite' });
   const input = h('input', { type: 'text', id: 'follow', maxlength: 500, required: true, 'aria-label': 'Your question', placeholder: 'For example: why is the stop there and not closer?' });
   const button = h('button', { class: 'btn main' }, 'Ask');
-  return section('Ask about this trade', '', log, h('form', {
+  return section('Ask Plero about this trade', '', log, h('form', {
     class: 'line',
     onsubmit: async (e) => {
       e.preventDefault();
       const question = input.value.trim();
       if (!question || button.disabled) return;
       button.disabled = true;
-      const answer = h('div', {}, h('div', { class: 'wait' }));
+      const answer = h('div', {}, pleroAtWork('Plero is on it'));
       log.append(h('h3', {}, question), answer);
       try {
         const { text } = await ask(history, question);
@@ -148,9 +186,10 @@ export function showAnalysis(a, shots, { ask } = {}) {
         h('p', {}, a.plain_words), h('p', { class: 'hint' }, a.structure)),
       kv([['Market', a.instrument], ['Last price', a.last_price], ['Chart clarity', cap(a.confidence)], ['Timeframes', a.readings.map((r) => r.timeframe).join(', ')], ['Strategies that fit', fits.filter((c) => c.fit !== 'not_checked').length], ['Trade ideas', a.setups.length || 'None']])),
     h('section', {},
-      h('div', { class: 'split' }, h('h2', {}, a.setups.length ? 'Where a trade could go' : 'No good trade here right now'), a.setups.some((s) => s.plan) && sizeInputs()),
+      h('div', { class: 'split' }, h('h2', {}, a.watch ? 'No good trade right now' : 'Where a trade could go'), a.setups.some((s) => s.plan) && sizeInputs()),
       a.setups.length ? [h('p', { class: 'wide-text' }, a.live ? `Drawn on live ${a.live.symbol} prices from ${a.live.source}. Your broker's prices can be slightly different, so check them before you place anything.${a.live.closed ? ' This market is closed now.' : ''}` : a.why), a.setups.map((s) => setupRow(s, a))]
-        : h('p', {}, 'None of the strategies gives a sound entry on this chart. Waiting is a position too.')),
+        : !a.watch && h('p', {}, 'No picture could be made, because the prices could not be read and the market was not recognised. Send a screenshot that shows the market name and the price axis.'),
+      a.watch && watchRow(a)),
     section(many ? 'What each timeframe says' : 'What this timeframe says', '',
       h('div', { class: 'times' }, a.readings.map((r, i) => h('article', {}, many && h('img', { src: shots[i].url, alt: '' }),
         h('header', {}, h('h3', {}, r.timeframe === 'Not shown' ? `Screenshot ${i + 1}` : r.timeframe), h('span', { class: `badge ${trend[r.trend][0]}` }, trend[r.trend][1])), h('p', {}, r.says)))),
@@ -169,6 +208,7 @@ export function showAnalysis(a, shots, { ask } = {}) {
       h('div', { class: 'checks' }, fits.map(checkRow)),
       rest.length > 0 && h('details', {}, h('summary', {}, `${rest.length} that do not fit, and why`), h('div', { class: 'checks' }, rest.map(checkRow)))),
     ask && chat(ask));
+  showPictures(root.querySelectorAll('#verdict .place').length);
   arrive(root.querySelectorAll('#verdict > section:not(.verdict)'));
   $('verdict').scrollIntoView({ block: 'start', behavior: 'smooth' });
 }

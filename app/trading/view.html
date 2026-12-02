@@ -11,13 +11,14 @@
         </div>
         <div class="line">
           <input type="text" id="note" maxlength="500" aria-label="Your question (optional)" placeholder="Anything you want to ask? For example: I bought at 1.0850, should I hold? (optional)">
-          <button class="btn main" id="go">Analyse my trade</button>
+          <button class="btn main" id="go">Ask Plero to check it</button>
         </div>
       </form>
       <p class="masters">Checked against <a href="/trading/strategies" data-go="strategies"><span id="methods"></span> professional methods</a>, <a href="/trading/fundamentals" data-go="fundamentals">today's news and interest rates</a>, and live prices.</p>
-      <p class="hint" id="privacy"></p>
+      <div class="hint" id="privacy"></div>
     </div>
     <div id="result" aria-live="polite"></div>
+    <section id="pictures" hidden></section>
   </section>
 
   <section id="chart" class="view" hidden>
@@ -77,8 +78,8 @@
       <button class="btn main" id="askGo">Research</button>
     </form>
     <div class="ideas" id="ideas"></div>
-    <p class="hint" id="askPrivacy"></p>
-    <p class="hint" id="askStatus" role="status"></p>
+    <div class="hint" id="askPrivacy"></div>
+    <div class="hint" id="askStatus" role="status"></div>
     <div id="notes"></div>
   </section>
 
@@ -174,7 +175,7 @@
     </div>
   </section>
 
-  <p class="fine">For education, not financial advice. Readings and AI analysis can be wrong, and trading can lose you money. Check every price on your own platform. Charts by <a href="https://www.tradingview.com/" target="_blank" rel="noopener noreferrer">TradingView</a>.</p>
+  <p class="fine">For education, not financial advice. Plero's readings are made by computer and can be wrong, and trading can lose you money. Check every price on your own platform. Charts by <a href="https://www.tradingview.com/" target="_blank" rel="noopener noreferrer">TradingView</a>.</p>
 
 <dialog id="picker" aria-label="Choose a market">
   <form method="dialog"><input type="search" id="pickFind" aria-label="Search markets" placeholder="Search markets"><button class="btn" value="cancel">Close</button></form>

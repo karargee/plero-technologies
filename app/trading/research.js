@@ -1,5 +1,5 @@
 // The research page: ask, read, keep.
-import { $, h, post, keep, remember, deleteButton } from './ui.js';
+import { $, h, post, keep, remember, deleteButton, pleroAtWork } from './ui.js';
 
 const ideas = [
   'How do interest rates move EUR/USD and gold?',
@@ -37,7 +37,7 @@ function noteItem(n, open) {
   const el = h('details', { class: 'note', open }, h('summary', {}, n.question),
     h('div', { class: 'body' },
       h('p', { class: 'hint' }, `Researched ${new Date(n.date).toLocaleDateString([], { dateStyle: 'long' })}`),
-      n.searched === false && h('p', { class: 'hint' }, 'Written from the AI\'s own knowledge, without a web search. Check anything important before you rely on it.'),
+      n.searched === false && h('p', { class: 'hint' }, 'Written from general knowledge, without a live web search. Check anything important before you rely on it.'),
       prose(n.text, n.sources),
       n.sources.length > 0 && [h('h3', {}, n.cited ? 'Sources' : 'Pages found in the search'), h('ol', {}, n.sources.map((s) => h('li', {}, link(s, s.title))))],
       deleteButton(() => { keep('research', remember('research', []).filter((x) => x.id !== n.id)); el.remove(); })));
@@ -55,7 +55,7 @@ export function setupResearch() {
     e.preventDefault();
     $('askGo').disabled = true;
     $('askStatus').className = 'hint';
-    $('askStatus').textContent = 'Working on it. This can take a minute or two.';
+    $('askStatus').replaceChildren(pleroAtWork('Plero is on it. This can take a minute or two.'));
     try {
       const n = await post('/api/trading/research', { question: $('question').value });
       const saved = keep('research', [n, ...remember('research', [])].slice(0, 50));

@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import { spawn } from 'node:child_process';
 import { strategies, strategyIds, marketNames, marketsFor } from '../shared/trading/strategies.js';
-import { buildPlan, finishAnalysis, orderFor, stateOf } from '../shared/trading/plan.js';
+import { buildPlan, finishAnalysis, orderFor, stateOf, watchPlan } from '../shared/trading/plan.js';
 import { newTrade, closeTrade, summary, toCsv, fromCsv, merge } from '../shared/trading/journal.js';
 import { fromDeriv, fromTwelveData, groupDeriv } from '../server/trading/market.js';
 import { candleTable } from '../server/trading/claude.js';
@@ -156,7 +156,7 @@ test('a chart goes through to the API and back, and is counted', async () => {
 
 test('nothing is sent to Claude past the limit, or when counting fails', async () => {
   const n = seen.length;
-  for (const [state, status, text] of [['visitor', 429, /your 6 AI requests/], ['site', 429, /limit for today/], ['broken', 503, /not switched on/]]) {
+  for (const [state, status, text] of [['visitor', 429, /your 6 requests/], ['site', 429, /limit for today/], ['broken', 503, /not switched on/]]) {
     allow = state;
     for (const [url, body] of [['analyse', { images: [shot()] }], ['ask', { images: [shot()], question: 'Q' }], ['research', { question: 'Turtles' }]]) {
       const res = await send(`/api/trading/${url}`, body);
@@ -338,8 +338,8 @@ test('the kind of order and its state follow from the price now', () => {
 test('a market printed on a chart is matched exactly or not at all', () => {
   const groups = [{ frames: ['1m', '5m', '15m', '30m', '1h', '4h', '1D'], symbols: [{ id: 'deriv:frxEURUSD', name: 'EUR/USD' }, { id: 'deriv:frxXAUUSD', name: 'Gold/USD' }, { id: 'deriv:R_75', name: 'Volatility 75 Index' }, { id: 'deriv:1HZ75V', name: 'Volatility 75 (1s) Index' }] }];
   const name = (n) => findMarket(groups, n)?.name;
-  assert.deepEqual(['EURUSD, H1', 'XAUUSD', 'GOLD', 'Volatility 75', 'Volatility 75 (1s) Index', 'Not shown', 'EURUSDX'].map(name),
-    ['EUR/USD', 'Gold/USD', 'Gold/USD', 'Volatility 75 Index', 'Volatility 75 (1s) Index', undefined, undefined]);
+  assert.deepEqual(['EURUSD, H1', 'XAUUSD', 'GOLD', 'Volatility 75', 'Volatility 75 (1s) Index', 'Not shown', 'EURUSDm', 'XAUUSD.r', 'EURUSD H1', 'EURCHF', 'EURUSDLONGER'].map(name),
+    ['EUR/USD', 'Gold/USD', 'Gold/USD', 'Volatility 75 Index', 'Volatility 75 (1s) Index', undefined, 'EUR/USD', 'Gold/USD', 'EUR/USD', undefined, undefined]);
   assert.deepEqual(['H1', 'M15', '15m', '1 hour', 'Daily', '2h', 'Not shown'].map((f) => frameFor(f, groups[0].frames)), ['1h', '15m', '15m', '1h', '1D', '1h', '1h']);
 });
 
@@ -372,4 +372,21 @@ test('spikes, usual moves and sessions are worked out correctly', () => {
   assert.equal(new Date(winter.London.next).toISOString(), '2026-12-02T17:00:00.000Z');
   assert.equal(new Date(at('2026-07-01T14:00:00Z').London.next).toISOString(), '2026-07-01T16:00:00.000Z'); // summer time
   assert.ok(sessions(Date.parse('2026-12-05T14:00:00Z')).every((x) => !x.open)); // Saturday
+});
+
+test('with no good trade, the picture shows what would start one', () => {
+  const w = watchPlan({ last: 100, range: 2, levels: [90, 96, 100.2, 104, 130], digits: 2 });
+  assert.deepEqual(w, { buy: { entry: 104.4, stop: 101.4, target: 110.4 }, sell: { entry: 95.6, stop: 98.6, target: 89.6 } });
+  for (const [plan, side] of [[w.buy, 'long'], [w.sell, 'short']]) assert.ok(Math.abs(buildPlan(side, plan.entry, plan.stop, [plan.target]).targets[0].r - 2) < 1e-9);
+  const none = watchPlan({ last: 100, range: 2, levels: [], digits: 1 });
+  assert.ok(none.buy.entry > 100 && none.sell.entry < 100);
+  assert.equal(watchPlan({ last: 0, range: 2, levels: [] }), null);
+});
+
+test('an answer with no trade still comes with prices for a picture', async () => {
+  const quiet = { ...answer, setups: [], last_price: '100', levels: [{ price: 110, kind: 'resistance', note: '' }, { price: 90, kind: 'support', note: '' }] };
+  reply = msg([{ type: 'text', text: JSON.stringify(quiet) }]);
+  const out = await (await send('/api/trading/analyse', { images: [shot('1h')] })).json();
+  assert.ok(out.watch.buy.entry > 110 && out.watch.sell.entry < 90);
+  assert.equal(out.watch.last, 100);
 });

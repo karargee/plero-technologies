@@ -67,7 +67,7 @@ function showShots() {
   $('pick').textContent = shots.length ? 'Add another timeframe' : 'Choose screenshots';
   $('pick').hidden = shots.length >= MAX;
   $('go').disabled = busy || !shots.length;
-  $('go').textContent = busy ? 'Analysing' : 'Analyse my trade';
+  $('go').textContent = busy ? 'Plero is on it' : 'Ask Plero to check it';
 }
 
 async function add(files) {

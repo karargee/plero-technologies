@@ -50,6 +50,14 @@ export async function call(url, options) {
 }
 export const post = (url, data) => call(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
 
+// The Plero logo with its ring turning, shown whenever Plero is working on something.
+export const pleroAtWork = (text) => h('div', { class: 'at-work', role: 'status' },
+  svg('svg', { viewBox: '0 0 64 64', 'aria-hidden': 'true' },
+    svg('circle', { class: 'orbit', cx: 32, cy: 32, r: 29, fill: 'none', stroke: 'var(--accent)', 'stroke-width': 3, 'stroke-linecap': 'round', 'stroke-dasharray': '46 136' }),
+    svg('circle', { cx: 32, cy: 32, r: 23, fill: '#2e2c7c' }), svg('circle', { cx: 32, cy: 32, r: 16, fill: '#f1f1f6' }),
+    svg('path', { fill: '#26246b', 'fill-rule': 'evenodd', d: 'M26.5 23h6.8a6 6 0 0 1 0 12h-2.8v6.5h-4zm4 3.6v4.8h2.6a2.4 2.4 0 0 0 0-4.8z' })),
+  h('span', {}, text));
+
 export function download(file) {
   const url = URL.createObjectURL(file);
   const link = h('a', { href: url, download: file.name });

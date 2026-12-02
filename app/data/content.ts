@@ -96,7 +96,7 @@ export const pagesDefaults = {
   tradeCheck: {
     eyebrow: 'Trading tools',
     title: 'Send a screenshot of your trade.',
-    text: 'See what it is saying and get a picture of where a trade could go. Add the same market on two or three timeframes for the fullest answer.',
+    text: 'Plero tells you what it is saying and draws a picture of where a trade could go. Add the same market on two or three timeframes for the fullest answer.',
   } as Heading,
   strategies: {
     eyebrow: 'Trading tools',
@@ -111,7 +111,7 @@ export const pagesDefaults = {
   research: {
     eyebrow: 'Trading tools',
     title: 'Research any method or market',
-    text: 'Ask a question. The AI explains the rules, separates evidence from claims, and tells you where a method fails.',
+    text: 'Ask Plero a question. You get the rules, what is proven and what is only claimed, and where a method fails.',
   } as Heading,
   journal: {
     eyebrow: 'Trading tools',

@@ -282,6 +282,13 @@ dialog::backdrop { background: rgb(5 7 10 / .6); }
 .scan::after { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 34%; background: linear-gradient(transparent, rgb(108 112 209 / .38)); border-bottom: 2px solid #8f93ff; animation: scan 2.6s ease-in-out infinite alternate; }
 @keyframes scan { from { transform: translateY(-100%); } to { transform: translateY(195%); } }
 
+.at-work { display: inline-flex; align-items: center; gap: 12px; font: 600 18px/1.3 Sora, Inter, sans-serif; color: var(--accent); }
+.at-work svg { flex: none; width: 52px; height: 52px; }
+.orbit { transform-origin: 32px 32px; animation: orbit 1.3s linear infinite; }
+@keyframes orbit { to { transform: rotate(360deg); } }
+#askStatus .at-work { font-size: 16px; }
+#privacy summary, #askPrivacy summary { padding: 4px 0; text-decoration: underline; text-underline-offset: 3px; }
+
 /* Result */
 .result { background: none; border: 0; gap: 18px; max-width: 1320px; margin: 0 auto; padding: 0 24px 32px; }
 .result > section { border: 1px solid var(--line); border-radius: 18px; padding: 30px; box-shadow: 0 20px 50px -40px #14142b; }
@@ -323,6 +330,15 @@ dialog::backdrop { background: rgb(5 7 10 / .6); }
 .pro .no { color: var(--soft); }
 .pro .no::before { content: '✕' / ''; }
 .setup details p { margin-bottom: 10px; }
+
+.way { display: grid; gap: 4px; padding: 14px 16px; border-radius: 12px; background: var(--bg); border-left: 5px solid var(--up); font-size: 16px; }
+.way.loss { border-color: var(--down); }
+.setup .way h4 { margin: 0; }
+.setup .way b { display: inline; color: inherit; font-size: 18px; font-weight: 600; }
+#pictures { max-width: 1320px; margin: 0 auto; padding: 8px 24px 40px; display: grid; gap: 14px; }
+#pictures h2 { font: 600 24px/1.2 Sora, Inter, sans-serif; }
+.gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); gap: 22px; }
+.gallery .place { position: static; }
 
 /* Fundamentals */
 .funda { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
@@ -416,6 +432,7 @@ td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
   .keep .actions { display: grid; }
   .keep .btn { min-height: 48px; }
   .result { padding: 0 12px 24px; gap: 12px; }
+  #pictures { padding: 8px 16px 32px; }
   .result > section { padding: 22px 16px; }
   .result > .verdict { padding: 28px 18px; }
   .sessions { grid-template-columns: minmax(0, 1fr); }

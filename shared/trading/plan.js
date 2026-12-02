@@ -76,3 +76,23 @@ export function finishAnalysis(raw, count) {
     .sort((a, b) => b.pro.filter((c) => c.ok).length - a.pro.filter((c) => c.ok).length);
   return { ...raw, checks, readings, setups: raw.is_chart ? setups : [] };
 }
+
+/**
+ * When there is no good trade yet: the two prices that would start one. A buy opens only above the
+ * nearest resistance and a sell only below the nearest support, each aiming for twice what it risks.
+ * levels: prices where the market has turned. range: the size of a normal candle (ATR).
+ */
+export function watchPlan({ last, range, levels, digits }) {
+  if (!(last > 0 && range > 0)) return null;
+  const tidy = (n) => (digits === undefined ? Number(n.toPrecision(7)) : Number(n.toFixed(digits)));
+  const sorted = [...levels].filter((p) => p > 0).sort((a, b) => a - b);
+  // A level closer than this is part of where price is already.
+  const top = sorted.find((p) => p > last + range * 0.3 && p < last + range * 8) ?? last + range * 1.5;
+  const floor = sorted.findLast((p) => p < last - range * 0.3 && p > last - range * 8) ?? last - range * 1.5;
+  const side = (edge, sign) => {
+    const entry = edge + sign * range * 0.2;
+    return { entry: tidy(entry), stop: tidy(entry - sign * range * 1.5), target: tidy(entry + sign * range * 3) };
+  };
+  const plan = { buy: side(top, 1), sell: side(floor, -1) };
+  return plan.sell.target > 0 ? plan : null;
+}

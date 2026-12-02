@@ -32,13 +32,13 @@ async function count({ url, key }, visitor, perVisitor, perSite) {
 }
 
 const country = (event) => getRequestHeader(event, 'x-vercel-ip-country');
-const off = () => new UserError('The AI reader is not switched on yet. Please check back soon.', 503);
+const off = () => new UserError('This tool is not switched on yet. Please check back soon.', 503);
 
 /** Lets an AI request through, or explains why it cannot be made. With Claude, if counting fails nothing is sent. */
 export async function spend(event) {
   const s = settings(event);
   if (!provider()) throw off();
-  if (!allowedIn(country(event))) throw new UserError('The AI tools are not available in your country.', 403);
+  if (!allowedIn(country(event))) throw new UserError('This tool is not available in your country.', 403);
   if (provider() === 'gemini') return;
   if (!s.key) throw off();
   // A one-way code that changes daily, so no visitor's address is ever stored.
@@ -52,8 +52,8 @@ export async function spend(event) {
     console.error('[trading]', err);
     throw off();
   }
-  if (answer === 'visitor') throw new UserError(`You have used your ${s.perVisitor} AI requests for today. Come back tomorrow.`, 429);
-  if (answer !== 'ok') throw new UserError('The AI reader has reached its limit for today. Come back tomorrow.', 429);
+  if (answer === 'visitor') throw new UserError(`You have used your ${s.perVisitor} requests for today. Come back tomorrow.`, 429);
+  if (answer !== 'ok') throw new UserError('Plero has reached its limit for today. Come back tomorrow.', 429);
 }
 
 let checked = { until: 0, counting: false };

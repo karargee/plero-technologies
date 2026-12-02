@@ -59,7 +59,7 @@ async function generate({ system, input, config, format, read, each }) {
         // A bad key fails the same way on every model.
         if (res.status === 401 || res.status === 403 || /API_KEY_INVALID|API key/i.test(raw)) {
           console.error('[trading] Gemini key problem:', problem);
-          throw new UserError('The AI service is not set up correctly. Please tell us on WhatsApp.', 502);
+          throw new UserError('This tool is not set up correctly. Please tell us on WhatsApp.', 502);
         }
       }
     } catch (err) {
@@ -70,8 +70,8 @@ async function generate({ system, input, config, format, read, each }) {
     if (again && ++next.tries < 8) queue.push(next);
   }
   throw declined
-    ? new UserError('The AI could not answer that one. Try a different screenshot or question.', 422)
-    : new UserError('The AI is very busy right now. Please try again in a few minutes.', 503);
+    ? new UserError('Plero could not answer that one. Try a different screenshot or question.', 422)
+    : new UserError('Plero is very busy right now. Please try again in a few minutes.', 503);
 }
 
 const pictures = (images) => images.flatMap((m, i) => [

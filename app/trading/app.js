@@ -8,6 +8,7 @@ import { researchReady, setupResearch } from './research.js';
 import { setupJournal, planTrade } from './journal.js';
 import { strategies } from '../../shared/trading/strategies.js';
 import { openFundamentals, setupFundamentals } from './fundamentals.js';
+import { showPictures } from './analysis.js';
 import { analyseReady, analyseShot, setupAnalyse } from './analyse.js';
 
 const starters = ['deriv:frxEURUSD', 'deriv:frxGBPUSD', 'deriv:frxUSDJPY', 'deriv:frxXAUUSD', 'deriv:R_75', 'deriv:BOOM1000', 'deriv:OTC_NDX', 'deriv:cryBTCUSD'];
@@ -126,7 +127,7 @@ function showReadings() {
     fact('Resistance', level(r.resistance), swings(r.resistance)),
     fact('Support', level(r.support), swings(r.support)),
     fact('Place in 100 candle range', `${Math.round(r.position * 100)}%`, `Low ${price(r.low, d)}, high ${price(r.high, d)}`, '', gauge(r.position * 100))),
-  h('p', { class: 'hint' }, 'Worked out from the candles, not by AI. They describe the past and are not signals.'),
+  h('p', { class: 'hint' }, 'Worked out from the candles. They describe the past and are not signals.'),
   h('button', { class: 'btn', type: 'button', onclick: () => planTrade({ market: live.symbol, entry: r.last }) }, 'Plan a trade here'));
 }
 
@@ -310,20 +311,27 @@ setupLibrary(strategies);
 setupResearch();
 setupJournal();
 setupFundamentals();
+showPictures();
 setupAnalyse();
 
 call('/api/trading/status').then((status) => {
-  const gemini = status.ai === 'gemini';
-  const off = status.here === false ? 'The AI tools are not available in your country.' : 'The AI reader is not switched on yet. Please check back soon.';
-  const limit = !status.perDay ? '' : `Each visitor gets ${status.perDay} free AI requests a day, counting follow-up questions and research.`;
+  const off = status.here === false ? 'This tool is not available in your country.' : 'This tool is not switched on yet. Please check back soon.';
+  const limit = !status.perDay ? '' : ` Each visitor gets ${status.perDay} free requests a day, counting follow-up questions and research.`;
   analyseReady(status.ready, off);
   researchReady(status.ready, off);
-  $('privacy').textContent = !status.ready ? off : gemini
-    ? `Your screenshots are read by Google Gemini, an AI. Google may keep them, have people review them and use them to improve its products, so crop out your name, account number and balance first. Plero does not keep them. For adults aged 18 and over. ${limit}`
-    : `Your screenshots are sent to Claude, an AI made by Anthropic, to be read. Plero does not keep them. ${limit}`;
-  $('askPrivacy').textContent = !status.ready ? '' : gemini
-    ? 'Answers come from what Google Gemini already knows, not from a live web search, so they can be out of date or wrong. Google may keep and review what you type, so leave out personal details. For adults aged 18 and over.'
-    : 'The AI searches the web and lists its sources.';
+  if (!status.ready) {
+    $('privacy').textContent = off;
+    return;
+  }
+  // Plero does the talking, but people are still told who else receives what they send.
+  const gemini = status.ai === 'gemini';
+  const more = (text) => h('details', {}, h('summary', {}, 'How Plero handles what you send'), h('p', {}, text));
+  $('privacy').replaceChildren(`Crop out your name, account number and balance first. For adults aged 18 and over.${limit}`, more(gemini
+    ? 'Plero does not keep your screenshots. It uses Google Gemini to read them, and Google may keep them, have people review them and use them to improve its products. Readings are made by computer and can be wrong.'
+    : 'Plero does not keep your screenshots. It sends them to Claude, made by Anthropic, to be read. Readings are made by computer and can be wrong.'));
+  $('askPrivacy').replaceChildren('Leave out personal details.', more(gemini
+    ? 'Answers are written by computer with Google Gemini, from general knowledge and today\'s fundamentals, not a live web search. They can be out of date or wrong. Google may keep and review what you type.'
+    : 'Answers are written by computer with Claude, made by Anthropic, which searches the web and lists its sources. They can be wrong.'));
 }).catch(() => {
   // The server checks every request anyway, so let the visitor try.
   analyseReady(true);
