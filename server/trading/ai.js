@@ -7,7 +7,7 @@ const ai = () => (provider() === 'claude' ? claude : gemini);
 
 export const analyseChart = (request) => ai().analyseChart(request);
 export const askAbout = (request) => ai().askAbout(request);
-export const research = (question) => ai().research(question);
+export const research = (question, facts) => ai().research(question, facts);
 
 /** Whether the chosen AI may be offered to a visitor in this country. */
 export const allowedIn = (country) => provider() !== 'gemini' || !gemini.closedIn(country);

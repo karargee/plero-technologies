@@ -1,11 +1,22 @@
 // Shows a finished analysis: what the trade says, where it could go, and what to learn from it.
-import { $, root, h, price, cap, kv, size, keep, position } from './ui.js';
-import { openStrategy, strategyBy, strategyName } from './library.js';
+import { $, root, h, price, cap, kv, size, keep, position, arrive } from './ui.js';
+import { openStrategy, strategyName } from './library.js';
+import { tradeCard, orderName, digitsFor } from './tradecard.js';
 import { planTrade } from './journal.js';
 import { prose } from './research.js';
 
 const box = (...kids) => $('result').replaceChildren(h('div', { class: 'result', id: 'verdict' }, kids));
 const section = (title, cls, ...kids) => h('section', { class: cls }, h('div', { class: 'split' }, h('h2', {}, title)), kids);
+
+// While the AI reads, the visitor's own chart is shown being scanned.
+export function showReading(shots) {
+  box(h('section', { class: 'reading' },
+    h('div', { class: 'scan' }, h('img', { src: shots[0].url, alt: '' })),
+    h('div', {}, h('h2', { class: 'title' }, 'Reading your chart'),
+      h('p', {}, 'This usually takes under a minute. It can take up to four when the AI is busy.'),
+      h('ul', {}, ['The trend and key prices', 'Every strategy in the library', 'News, interest rates and currency strength', 'Live prices for your market', 'Where a trade could go, if anywhere'].map((t, i) => h('li', { style: `animation-delay:${i * 0.5}s` }, t))))));
+  $('verdict').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
 
 export function showMessage(title, text, waiting) {
   box(h('section', {}, h('h2', { class: 'title' }, title), h('p', {}, text), waiting && h('div', { class: 'wait' })));
@@ -18,76 +29,52 @@ const unitsText = (market, plan) => {
   return `Risking ${p.cash.toLocaleString('en-US', { maximumFractionDigits: 2 })} allows ${p.text}. ${p.currency ? `This assumes the account is in ${p.currency}.` : 'This assumes your account is in the same currency as the price.'}`;
 };
 
-/* ---------- The screenshot with the trade drawn on it ---------- */
-
-function marked(shot, scale, plan) {
-  const img = h('img', { src: shot.url, alt: plan && scale ? 'Your screenshot with the entry, stop and targets drawn on it' : 'Your screenshot' });
-  if (!scale || !plan) {
-    return h('figure', { class: 'marked' }, h('div', {}, img),
-      h('figcaption', {}, 'The price axis could not be read exactly enough to draw on this picture. Use the prices listed beside it.'));
-  }
-  const y = (p) => (100 * (scale.top - p)) / (scale.top - scale.bottom);
-  const inside = (p) => y(p) >= 0 && y(p) <= 100;
-  const lines = [
-    { name: 'Entry', p: plan.entry, cls: 'entry' }, { name: 'Stop', p: plan.stop, cls: 'loss' },
-    ...plan.targets.map((t, i) => ({ name: `Target ${i + 1}`, p: t.price, cls: 'gain' })),
-  ].sort((a, b) => b.p - a.p);
-  const zone = (a, b, cls) => {
-    const [from, to] = [y(a), y(b)].map((v) => Math.min(100, Math.max(0, v))).sort((m, n) => m - n);
-    return h('i', { class: `zone ${cls}`, style: `top:${from}%;height:${to - from}%` });
-  };
-  // Labels that would collide step sideways.
-  let column = 0;
-  let before = -100;
-  const drawn = lines.filter((l) => inside(l.p)).map((l) => {
-    column = y(l.p) - before < 11 ? column + 1 : 0;
-    before = y(l.p);
-    return h('div', { class: `level ${l.cls}`, style: `top:${y(l.p)}%` }, h('span', { style: `left:${column * 27}%` }, `${l.name} ${price(l.p)}`));
-  });
-  const out = lines.filter((l) => !inside(l.p));
-  return h('figure', { class: 'marked' },
-    h('div', {}, img, zone(plan.entry, plan.targets.at(-1).price, 'gain'), zone(plan.entry, plan.stop, 'loss'), drawn),
-    h('figcaption', {}, 'Lines are placed from the price axis and may be slightly off. Go by the prices.',
-      out.length > 0 && ` Outside this picture: ${out.map((l) => `${l.name} ${price(l.p)}`).join(', ')}.`));
-}
-
 /* ---------- Setups ---------- */
 
-const orders = {
-  market: ['Market order', 'You enter at the current price, once the condition above is met.'],
-  limit: ['Limit order', 'You wait for price to come back to your entry. It may never fill.'],
-  stop: ['Stop order', 'You enter only if price moves through your entry, which shows it is going your way.'],
+const meaning = {
+  market: 'You enter at the price now, once the signal below is there.',
+  limit: 'The order waits for a better price than now. It may never fill.',
+  stop: 'The order only opens if price moves past your entry, which shows it is going your way.',
 };
 
-function setupRow(s, market, shots, readings) {
+// What to press and type, in order.
+function steps(s, live, market) {
+  const d = digitsFor(live);
+  const num = (p) => h('b', { class: 'num' }, price(p, d));
+  return h('ol', { class: 'steps' },
+    h('li', {}, 'Open ', h('b', {}, market), ' on your trading platform.'),
+    h('li', {}, 'Choose ', h('b', {}, orderName(s)), '.', h('small', {}, meaning[s.order])),
+    s.order !== 'market' && h('li', {}, 'Price: ', num(s.plan.entry)),
+    h('li', { class: 'loss' }, 'Stop loss: ', num(s.plan.stop)),
+    h('li', { class: 'gain' }, 'Take profit: ', s.plan.targets.map((t, i) => [i ? ', then ' : '', num(t.price)])));
+}
+
+const states = {
+  stopped: 'Too late: the price has already passed the stop loss. Do not place this one.',
+  reached: 'Too late: the price has already reached the first target. Do not chase it.',
+};
+
+function setupRow(s, a) {
   const { plan } = s;
-  const most = plan && Math.max(1, ...plan.targets.map((t) => t.r));
-  const rung = (name, p, r, cls) => h('div', { class: 'rung' },
-    h('span', {}, name), h('strong', {}, price(p)),
-    h('div', {}, h('i', { class: cls, style: `width:${(Math.abs(r) / most) * 100}%` })),
-    h('span', {}, r ? `${r > 0 ? '' : '−'}${Math.abs(r).toFixed(1)}R` : ''));
-  const [order, meaning] = orders[s.order];
-  const shot = shots[s.image];
+  const { live } = a;
+  const market = live?.symbol ?? (a.instrument === 'Not shown' ? 'Your market' : a.instrument);
+  const passed = s.pro.filter((c) => c.ok).length;
+  const para = (title, text) => h('p', {}, h('b', {}, title), text);
   return h('article', { class: 'setup' },
-    marked(shot, shot.scale ?? readings[s.image].scale, plan),
+    plan ? tradeCard(s, { live, market, method: strategyName(s.strategy_id) })
+      : h('p', { class: 'error' }, 'The prices could not be read from your chart, so there is no picture for this idea. Send a screenshot that shows the price axis.'),
     h('div', {},
-      h('header', {}, h('h3', {}, strategyName(s.strategy_id)), h('span', { class: `badge ${s.direction}` }, s.direction === 'long' ? 'Buy (long)' : 'Sell (short)')),
-      h('p', { class: 'hint' }, `Method: ${strategyBy(s.strategy_id)}`),
-      plan
-        ? h('div', { class: 'ladder' },
-          [...plan.targets].reverse().map((t, i) => rung(`Target ${plan.targets.length - i}`, t.price, t.r, 'gain')),
-          rung('Entry', plan.entry, 0, ''), rung('Stop', plan.stop, -1, 'loss'))
-        : h('p', { class: 'error' }, 'No usable entry, stop and target came back for this idea, so no prices are shown.'),
-      s.pro && h('div', { class: 'pro' },
-        h('b', {}, `${s.pro.filter((c) => c.ok).length} of ${s.pro.length} professional checks passed`),
-        h('ul', {}, s.pro.map((c) => h('li', { class: c.ok ? 'yes' : 'no' }, h('span', { class: 'sr' }, c.ok ? 'Passed: ' : 'Not passed: '), c.text))),
-        s.pro.filter((c) => c.ok).length < 3 && h('p', { class: 'hint' }, 'Few checks passed. Careful traders usually wait for a better one.')),
-      h('p', {}, h('b', {}, 'Why'), s.why),
-      h('p', {}, h('b', {}, 'What the published rules say here'), s.rules_say),
-      h('p', {}, h('b', {}, 'Wait for'), s.trigger),
-      h('p', {}, h('b', {}, order), meaning),
-      h('p', {}, h('b', {}, 'Wrong if'), s.invalidation),
-      h('p', {}, h('b', {}, 'Common mistake'), s.mistake),
+      h('header', {}, h('h3', {}, strategyName(s.strategy_id)), h('span', { class: `badge ${s.direction}` }, s.direction === 'long' ? 'Buy' : 'Sell')),
+      states[s.state] && h('p', { class: 'late' }, states[s.state]),
+      plan && [h('h4', {}, 'How to place it'), steps(s, live, market)],
+      h('div', { class: 'pro' },
+        h('div', { class: 'score', style: `--p:${(100 * passed) / s.pro.length}` }, h('span', {}, `${passed}/${s.pro.length}`)),
+        h('div', {}, h('b', {}, passed >= s.pro.length - 1 ? 'Strong checks' : passed < s.pro.length / 2 ? 'Weak: better to wait' : 'Mixed checks'),
+          h('ul', {}, s.pro.map((c) => h('li', { class: c.ok ? 'yes' : 'no' }, h('span', { class: 'sr' }, c.ok ? 'Passed: ' : 'Not passed: '), c.text))))),
+      para('Wait for this first', s.trigger),
+      para('Why here', s.why),
+      para('You are wrong if', s.invalidation),
+      h('details', {}, h('summary', {}, 'More about this method'), para('How its rules fit this chart', s.rules_say), para('Common mistake', s.mistake)),
       plan && Object.assign(h('p', { class: 'units' }, unitsText(market, plan)), { refresh: () => unitsText(market, plan) }),
       h('div', { class: 'actions' },
         plan && h('button', {
@@ -113,7 +100,7 @@ function sizeInputs() {
 function checkRow(c) {
   const label = { strong: 'Strong fit', partial: 'Partial fit', not_checked: 'Not checked' }[c.fit];
   return h('div', {}, h('button', { class: 'link', type: 'button', onclick: () => openStrategy(c.strategy_id) }, strategyName(c.strategy_id)),
-    label && h('span', { class: `badge ${c.fit}` }, label), h('p', {}, h('b', {}, strategyBy(c.strategy_id)), h('br'), c.reason));
+    label && h('span', { class: `badge ${c.fit}` }, label), h('p', {}, c.reason));
 }
 
 /* ---------- Follow-up questions ---------- */
@@ -156,18 +143,19 @@ export function showAnalysis(a, shots, { ask } = {}) {
   const trend = { up: ['bullish', 'Up'], down: ['bearish', 'Down'], sideways: ['', 'Sideways'], unclear: ['', 'Unclear'] };
   const many = shots.length > 1;
   box(
-    h('section', { class: 'verdict' },
+    h('section', { class: `verdict ${a.bias}` },
       h('div', {}, h('span', { class: `badge ${a.bias}` }, cap(a.bias)), h('h2', { class: 'title' }, a.headline),
         h('p', {}, a.plain_words), h('p', { class: 'hint' }, a.structure)),
       kv([['Market', a.instrument], ['Last price', a.last_price], ['Chart clarity', cap(a.confidence)], ['Timeframes', a.readings.map((r) => r.timeframe).join(', ')], ['Strategies that fit', fits.filter((c) => c.fit !== 'not_checked').length], ['Trade ideas', a.setups.length || 'None']])),
     h('section', {},
       h('div', { class: 'split' }, h('h2', {}, a.setups.length ? 'Where a trade could go' : 'No good trade here right now'), a.setups.some((s) => s.plan) && sizeInputs()),
-      a.setups.length ? a.setups.map((s) => setupRow(s, a.instrument, shots, a.readings))
+      a.setups.length ? [h('p', { class: 'wide-text' }, a.live ? `Drawn on live ${a.live.symbol} prices from ${a.live.source}. Your broker's prices can be slightly different, so check them before you place anything.${a.live.closed ? ' This market is closed now.' : ''}` : a.why), a.setups.map((s) => setupRow(s, a))]
         : h('p', {}, 'None of the strategies gives a sound entry on this chart. Waiting is a position too.')),
     section(many ? 'What each timeframe says' : 'What this timeframe says', '',
       h('div', { class: 'times' }, a.readings.map((r, i) => h('article', {}, many && h('img', { src: shots[i].url, alt: '' }),
         h('header', {}, h('h3', {}, r.timeframe === 'Not shown' ? `Screenshot ${i + 1}` : r.timeframe), h('span', { class: `badge ${trend[r.trend][0]}` }, trend[r.trend][1])), h('p', {}, r.says)))),
       h('p', { class: 'wide-text' }, h('b', {}, many ? 'Together: ' : 'Other timeframes: '), a.together)),
+    a.fundamentals && h('section', { class: 'facts-band' }, h('h2', {}, a.live?.synthetic ? 'News and interest rates' : 'What the fundamentals say'), h('p', { class: 'wide-text' }, a.fundamentals), h('a', { class: 'btn', href: '/trading/fundamentals', 'data-go': 'fundamentals' }, 'Open the fundamentals')),
     a.scenarios.length > 0 && section('What could happen next', '', h('dl', { class: 'rows next' }, a.scenarios.map((s) => h('div', {}, h('dt', {}, s.if_this), h('dd', {}, s.then_that))))),
     a.lessons.length > 0 && section('Learn from this chart', '', h('div', { class: 'lessons' }, a.lessons.map((l) => h('article', {}, h('h3', {}, l.term), h('p', {}, l.meaning), h('p', { class: 'hint' }, h('b', {}, 'On your chart: '), l.on_chart))))),
     h('section', { class: 'two' },
@@ -177,9 +165,10 @@ export function showAnalysis(a, shots, { ask } = {}) {
       h('div', {}, h('h2', {}, 'Details on the chart'), h('dl', { class: 'rows' },
         a.observations.map((o) => h('div', {}, h('dt', {}, o.label), h('dd', {}, o.detail))),
         a.cannot_see.length > 0 && h('div', {}, h('dt', {}, 'Not visible'), h('dd', {}, a.cannot_see.join('; ')))))),
-    section(fits.length ? 'Traders\' methods that fit' : 'No method fits this chart', '',
+    section(fits.length ? 'Methods that fit' : 'No method fits this chart', '',
       h('div', { class: 'checks' }, fits.map(checkRow)),
       rest.length > 0 && h('details', {}, h('summary', {}, `${rest.length} that do not fit, and why`), h('div', { class: 'checks' }, rest.map(checkRow)))),
     ask && chat(ask));
+  arrive(root.querySelectorAll('#verdict > section:not(.verdict)'));
   $('verdict').scrollIntoView({ block: 'start', behavior: 'smooth' });
 }

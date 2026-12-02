@@ -9,7 +9,7 @@ import { UserError } from '../../shared/trading/errors.js';
 // each model has its own allowance, so the next one is tried.
 const MODELS = (process.env.GEMINI_MODELS || 'gemini-3.8-flash,gemini-4-hydrogen,gemini-3.6-flash,gemini-3.5-flash-lite').split(',').map((m) => m.trim());
 const URL = () => `${process.env.GEMINI_BASE_URL || 'https://generativelanguage.googleapis.com'}/v1beta/interactions`;
-const TOTAL = 270_000; // the host stops a request after 300 seconds
+const TOTAL = 235_000; // the host stops a request after 300 seconds
 
 const PAUSE = Number(process.env.GEMINI_PAUSE_MS) || 3000;
 
@@ -79,22 +79,19 @@ const pictures = (images) => images.flatMap((m, i) => [
   { type: 'image', mime_type: m.mediaType, data: m.data },
 ]);
 
-// Tested on a real chart, Gemini read the prices correctly but put the axis labels about 30 pixels
-// out, so it is not asked where they are and no lines are drawn on uploaded screenshots. Pictures from
-// the site's own chart carry an exact scale and are still drawn on.
 const schema = (() => {
   const s = z.toJSONSchema(Analysis);
   delete s.$schema;
-  s.properties.readings.items.properties.axis.description = 'Always an empty list';
   return JSON.parse(JSON.stringify(s, (k, v) => (Math.abs(v) === Number.MAX_SAFE_INTEGER ? undefined : v)));
 })();
 
-export async function analyseChart({ images, note, live }) {
+export async function analyseChart({ images, note, live, facts }) {
   const raw = await generate({
     system: ANALYST,
     input: [
       ...pictures(images),
       ...(live ? [{ type: 'text', text: candleTable(live) }] : []),
+      ...(facts ? [{ type: 'text', text: facts }] : []),
       { type: 'text', text: `Analyse ${images.length === 1 ? 'this chart' : 'these charts'}.${note ? `\n\nTrader's note: ${note}` : ''}` },
     ],
     config: { max_output_tokens: 30000, thinking_level: 'medium' },
@@ -108,8 +105,7 @@ export async function analyseChart({ images, note, live }) {
       }
     },
   });
-  for (const r of raw.readings) r.axis = [];
-  return finishAnalysis(raw, images.map((m) => m.height));
+  return finishAnalysis(raw, images.length);
 }
 
 export const askAbout = ({ images, analysis, history, question }) => generate({
@@ -128,13 +124,14 @@ export const askAbout = ({ images, analysis, history, question }) => generate({
 // Google's free plan has no web search, so this says so and gives no links.
 const RESEARCHER = `You explain trading methods, traders and markets for a site used by traders. You cannot search the web here, so answer from what you know.
 
-Separate what is documented from what is only claimed. Name the books, interviews, regulators or studies you are relying on when you are sure they exist. Never invent a source, a quote, a statistic or a web address. If you are not sure of something, or it may have changed recently, say so. Treat sellers of courses and signals as weak evidence, and say when no reliable performance evidence exists. Never promise a result.
+Separate what is documented from what is only claimed. Do not name individual traders, authors or teachers unless the question does. Never invent a source, a quote, a statistic or a web address. If you are not sure of something, or it may have changed recently, say so. Treat sellers of courses and signals as weak evidence, and say when no reliable performance evidence exists. Never promise a result.
 
-Format: plain text only. Use lines starting with "## " for headings and "- " for bullets, with no other markup. Cover, where relevant: what it is, who uses it, the rules (setup, entry, stop, exit, position size), the markets and timeframes it suits, what the evidence says, and how it fails. Start directly with the write-up, and keep it under 600 words. If the question is not about trading or markets, say so in one sentence and stop.
+Format: plain text only. Use lines starting with "## " for headings and "- " for bullets, with no other markup. Cover, where relevant: what it is, the rules (setup, entry, stop, exit, position size), the markets and timeframes it suits, what the evidence says, and how it fails. Start directly with the write-up, and keep it under 600 words. If the question is not about trading or markets, say so in one sentence and stop.
 
 ${DERIV_FACTS}`;
 
-export async function research(question) {
-  const text = await generate({ system: RESEARCHER, input: question, config: { max_output_tokens: 12000, thinking_level: 'medium' }, read: (t) => t, each: 35_000 });
+export async function research(question, facts) {
+  const input = facts ? `${facts}\nUse these only if they help answer the question.\n\nThe question: ${question}` : question;
+  const text = await generate({ system: RESEARCHER, input, config: { max_output_tokens: 12000, thinking_level: 'medium' }, read: (t) => t, each: 35_000 });
   return { text, cited: false, sources: [], searched: false };
 }

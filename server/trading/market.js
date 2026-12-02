@@ -28,7 +28,7 @@ const shareFrames = { '15m': '15min', '1h': '1h', '4h': '4h', '1D': '1day', '1W'
 const key = () => process.env.TWELVEDATA_API_KEY;
 
 const cache = new Map();
-async function cached(id, ms, load) {
+export async function cached(id, ms, load) {
   const now = Date.now();
   for (const [k, v] of cache) if (v.until < now) cache.delete(k);
   if (!cache.has(id)) cache.set(id, { until: now + ms, value: await load() });
@@ -37,6 +37,7 @@ async function cached(id, ms, load) {
 
 // Twelve Data explains its errors in the body, so its calls ask to see them.
 async function getJson(source, url, headers = {}, readErrors = false) {
+  if (process.env.TRADING_OFFLINE) throw new UserError(`Could not reach ${source}.`, 502);
   let res;
   try {
     res = await fetch(url, { headers, signal: AbortSignal.timeout(12_000) });
@@ -51,6 +52,7 @@ async function getJson(source, url, headers = {}, readErrors = false) {
 
 // Opens a connection, asks one question and closes it.
 function askDeriv(request) {
+  if (process.env.TRADING_OFFLINE) return Promise.reject(new UserError('Could not reach Deriv.', 502)); // for the tests
   return new Promise((resolve, reject) => {
     const ws = new WebSocket(DERIV);
     const finish = (fn, value) => {
@@ -72,6 +74,22 @@ function askDeriv(request) {
   });
 }
 
+// The last ticks of an index, oldest first. Deriv gives 2,000 at a time, so it is asked for several pages.
+export async function derivTicks(symbol, pages) {
+  let times = [];
+  let prices = [];
+  let end = 'latest';
+  for (let i = 0; i < pages; i++) {
+    const { history } = await askDeriv({ ticks_history: symbol, style: 'ticks', count: 2000, end: String(end) });
+    if (!history?.times?.length) break;
+    times = [...history.times.map(Number), ...times];
+    prices = [...history.prices.map(Number), ...prices];
+    end = times[0] - 1;
+  }
+  if (prices.length < 500) throw new UserError('Deriv did not send enough prices. Try again in a moment.', 502);
+  return { times, prices };
+}
+
 export function groupDeriv(list) {
   const left = new Set(list);
   return derivGroups.map(([name, belongs]) => {
@@ -87,7 +105,7 @@ export function groupDeriv(list) {
   }).filter((g) => g.symbols.length);
 }
 
-const derivList = () => cached('deriv list', 300_000, async () => (await askDeriv({ active_symbols: 'brief' })).active_symbols);
+export const derivList = () => cached('deriv list', 300_000, async () => (await askDeriv({ active_symbols: 'brief' })).active_symbols);
 
 export async function markets() {
   const plain = (list) => list.map((id) => ({ id, name: id }));

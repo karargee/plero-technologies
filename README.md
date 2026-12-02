@@ -14,11 +14,12 @@ Live charts stream from Deriv's public WebSocket feed
 
 ## Trading tools (`/trading`)
 
-Check my trade, Strategies, Research, Journal and Advanced chart. The browser code is in `app/trading/`,
+Check my trade, Strategies, Fundamentals, Research, Journal and Advanced chart. The browser code is in `app/trading/`,
 the strategy library in `shared/trading/strategies.js`, and the server code in `server/trading/` and
 `server/api/trading/`. Journals and research are saved in each visitor's own browser.
 
-Strategies, the journal and the chart need no setup. Check my trade and Research use an AI service,
+Strategies, fundamentals, the journal and the chart need no setup. Fundamentals come from the Forex Factory
+weekly calendar, the Bank for International Settlements and Deriv (`server/trading/fundamentals.js`). Check my trade and Research use an AI service,
 so they stay off until all three of these are in place:
 
 1. Run `supabase/003_ai_usage.sql` in the Supabase SQL Editor (it counts requests for the daily limits).
@@ -29,8 +30,8 @@ so they stay off until all three of these are in place:
      so the AI tools are closed there. Busy models are skipped for the next one in `server/trading/gemini.js`.
    - or `ANTHROPIC_API_KEY` from https://platform.claude.com (paid, with web search). It is used if both are set.
 
-`/api/trading/status` says which step is missing. The limits are 6 requests a day per visitor and 40 for
-the whole site. Change them with `NUXT_AI_PER_VISITOR` and `NUXT_AI_PER_SITE`.
+`/api/trading/status` says which step is missing. With Gemini the site sets no limit of its own. With Claude,
+which is paid, the limits are 6 requests a day per visitor and 40 for the whole site. Change them with `NUXT_AI_PER_VISITOR` and `NUXT_AI_PER_SITE`.
 
 `npm run build` then `npm test` tests it all against stand-ins, with no keys and no cost.
 

@@ -7,6 +7,7 @@ import { setupLibrary } from './library.js';
 import { researchReady, setupResearch } from './research.js';
 import { setupJournal, planTrade } from './journal.js';
 import { strategies } from '../../shared/trading/strategies.js';
+import { openFundamentals, setupFundamentals } from './fundamentals.js';
 import { analyseReady, analyseShot, setupAnalyse } from './analyse.js';
 
 const starters = ['deriv:frxEURUSD', 'deriv:frxGBPUSD', 'deriv:frxUSDJPY', 'deriv:frxXAUUSD', 'deriv:R_75', 'deriv:BOOM1000', 'deriv:OTC_NDX', 'deriv:cryBTCUSD'];
@@ -33,6 +34,7 @@ export function showPage(page) {
   root.querySelectorAll('.view').forEach((v) => { v.hidden = v.id !== page; });
   if (deep && page !== 'chart') setDepth(false); // stop drawing 3D nobody can see
   startLive();
+  openFundamentals();
 }
 // Links between the tools change page without reloading.
 root.addEventListener('click', (e) => {
@@ -307,12 +309,13 @@ chart.studies(active);
 setupLibrary(strategies);
 setupResearch();
 setupJournal();
+setupFundamentals();
 setupAnalyse();
 
 call('/api/trading/status').then((status) => {
   const gemini = status.ai === 'gemini';
   const off = status.here === false ? 'The AI tools are not available in your country.' : 'The AI reader is not switched on yet. Please check back soon.';
-  const limit = `Each visitor gets ${status.perDay} free AI requests a day, counting follow-up questions and research.`;
+  const limit = !status.perDay ? '' : `Each visitor gets ${status.perDay} free AI requests a day, counting follow-up questions and research.`;
   analyseReady(status.ready, off);
   researchReady(status.ready, off);
   $('privacy').textContent = !status.ready ? off : gemini

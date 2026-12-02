@@ -6,17 +6,20 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import { spawn } from 'node:child_process';
 import { strategies, strategyIds, marketNames, marketsFor } from '../shared/trading/strategies.js';
-import { buildPlan, finishAnalysis, readScale } from '../shared/trading/plan.js';
+import { buildPlan, finishAnalysis, orderFor, stateOf } from '../shared/trading/plan.js';
 import { newTrade, closeTrade, summary, toCsv, fromCsv, merge } from '../shared/trading/journal.js';
 import { fromDeriv, fromTwelveData, groupDeriv } from '../server/trading/market.js';
 import { candleTable } from '../server/trading/claude.js';
+import { brief, newsFor, readBis, readCalendar } from '../server/trading/fundamentals.js';
+import { findMarket, frameFor } from '../server/trading/place.js';
+import { sessions, spikeChance, spikeStats, strengthOf, usualMove } from '../shared/trading/numbers.js';
 import * as gemini from '../server/trading/gemini.js';
 import { atr, bollinger, ema, macd, readings, rsi, swingLevels } from '../app/trading/indicators.js';
 
 const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 const answer = {
-  is_chart: true, instrument: 'BTCUSD', plain_words: 'p', together: 't', scenarios: [], lessons: [],
-  readings: [{ image: 1, timeframe: '1h', trend: 'down', says: 's', axis: [{ price: 120, y: 20 }, { price: 100, y: 50 }, { price: 80, y: 80 }] }], last_price: '100', bias: 'bearish', confidence: 'low',
+  is_chart: true, instrument: 'BTCUSD', plain_words: 'p', together: 't', fundamentals: 'f', scenarios: [], lessons: [],
+  readings: [{ image: 1, timeframe: '1h', trend: 'down', says: 's' }], last_price: '100', bias: 'bearish', confidence: 'low',
   headline: 'h', structure: 's', observations: [], levels: [], cannot_see: [],
   checks: [{ strategy_id: 'flag', fit: 'partial', reason: 'r' }],
   setups: [{ strategy_id: 'flag', image: 1, order: 'stop', mistake: 'm', rules_say: 'rs', direction: 'short', why: 'w', trigger: 't', entry: 100, stop: 110, targets: [70, 90, 105], invalidation: 'i' }],
@@ -52,7 +55,7 @@ before(async () => {
   site = spawn(process.execPath, ['.output/server/index.mjs'], {
     stdio: ['ignore', 'ignore', 'ignore'],
     env: {
-      ...process.env, PORT: String(port), HOST: '127.0.0.1', TWELVEDATA_API_KEY: '',
+      ...process.env, PORT: String(port), HOST: '127.0.0.1', TWELVEDATA_API_KEY: '', GEMINI_API_KEY: '', TRADING_OFFLINE: '1',
       ANTHROPIC_API_KEY: 'test', ANTHROPIC_BASE_URL: `http://127.0.0.1:${await listen(claude)}`,
       NUXT_PUBLIC_SUPABASE_URL: `http://127.0.0.1:${await listen(supabase)}`, NUXT_SUPABASE_SERVICE_KEY: 'sb_secret_test',
     },
@@ -70,9 +73,8 @@ after(() => {
 
 test('every library diagram has its stop and target on the correct sides', () => {
   assert.equal(new Set(strategyIds).size, strategies.length);
-  for (const { id, diagram: d, by, origin } of strategies) {
+  for (const { id, diagram: d } of strategies) {
     assert.ok(buildPlan(d.side, d.e, d.s, [d.t]), id);
-    assert.ok(by && origin, id);
     assert.ok(marketsFor(id).length && marketsFor(id).every((m) => marketNames[m]), id);
   }
 });
@@ -85,7 +87,7 @@ test('risk and reward are computed, and impossible plans are rejected', () => {
 });
 
 test('strategies the model skipped are marked, not hidden', () => {
-  const { checks } = finishAnalysis(answer, [100]);
+  const { checks } = finishAnalysis(answer, 1);
   assert.equal(checks.length, strategies.length);
   assert.equal(checks.filter((c) => c.fit === 'not_checked').length, strategies.length - 1);
 });
@@ -120,7 +122,7 @@ test('a saved copy loads back exactly, and loading twice adds nothing', () => {
 });
 
 test('every trading page opens, and unknown ones do not', async () => {
-  for (const p of ['', '/strategies', '/research', '/journal', '/chart']) {
+  for (const p of ['', '/strategies', '/fundamentals', '/research', '/journal', '/chart']) {
     const res = await fetch(`${base}/trading${p}`);
     assert.equal(res.status, 200, p);
     assert.match(await res.text(), /Check my trade/);
@@ -146,7 +148,8 @@ test('a chart goes through to the API and back, and is counted', async () => {
   assert.match(parts[0].text, /Screenshot 1, 200 by 100 pixels.*1h timeframe/);
   assert.doesNotMatch(parts[2].text, /<x>/);
   assert.match(parts[4].text, /swing/);
-  assert.ok(Math.abs(out.readings[0].scale.top - 133.333) < 0.01);
+  assert.equal(out.live, null); // no prices in the tests, and the answer still comes
+  assert.match(out.why, /did not load/);
   assert.equal(body.output_config.format.type, 'json_schema');
   assert.match(headers['anthropic-beta'], /server-side-fallback-2026-07-01/);
 });
@@ -276,14 +279,7 @@ test('the candle table gives exact prices', () => {
   assert.match(t, /1970-01-01T00:00,1.10000,1.20000,1.00000,1.15000$/);
 });
 
-test('lines are only drawn when the axis labels agree', () => {
-  const axis = [{ price: 50, y: 100 }, { price: 40, y: 300 }, { price: 30, y: 500 }];
-  assert.deepEqual(readScale(axis, 600), { top: 55, bottom: 25 });
-  assert.equal(readScale(axis.slice(0, 2), 600), null);
-  assert.equal(readScale([axis[0], { price: 40, y: 330 }, axis[2]], 600), null); // one label misread
-});
-
-test('Gemini: a busy or muddled model is skipped, and no lines are placed on uploads', async () => {
+test('Gemini: a busy or muddled model is skipped', async () => {
   const asked = [];
   const done = (text) => [200, { status: 'completed', steps: [{ type: 'thought' }, { type: 'model_output', content: [{ type: 'text', text }] }] }];
   let replies;
@@ -303,7 +299,6 @@ test('Gemini: a busy or muddled model is skipped, and no lines are placed on upl
     assert.equal(asked[0].key, 'g');
     assert.equal(asked[0].body.store, false);
     assert.equal(out.headline, 'a, b');
-    assert.equal(out.readings[0].scale, null);
     assert.deepEqual(out.setups[0].plan.targets, [{ price: 90, r: 1 }, { price: 70, r: 3 }]);
     replies = [[429, {}], [503, {}], [429, {}], [429, {}], done('Second time lucky')];
     assert.equal((await gemini.research('Turtles')).text, 'Second time lucky');
@@ -324,8 +319,57 @@ test('Gemini: a busy or muddled model is skipped, and no lines are placed on upl
 test('ideas that pay too little are dropped, and the checks are worked out from the analysis', () => {
   const [setup] = answer.setups;
   const poor = { ...setup, targets: [90] }; // wins 10 for a risk of 10
-  const out = finishAnalysis({ ...answer, confidence: 'high', setups: [poor, setup] }, [100]);
+  const out = finishAnalysis({ ...answer, confidence: 'high', setups: [poor, setup] }, 1);
   assert.equal(out.setups.length, 1);
   // With the trend, not a strong fit, 3 to 1, only one timeframe, clear chart.
   assert.deepEqual(out.setups[0].pro.map((c) => c.ok), [true, false, true, false, true]);
+});
+
+test('the kind of order and its state follow from the price now', () => {
+  assert.equal(orderFor('long', 95, 100, 2), 'limit');
+  assert.equal(orderFor('long', 105, 100, 2), 'stop');
+  assert.equal(orderFor('short', 105, 100, 2), 'limit');
+  assert.equal(orderFor('short', 95, 100, 2), 'stop');
+  assert.equal(orderFor('short', 100.2, 100, 2), 'market');
+  const plan = buildPlan('long', 95, 90, [105, 110]);
+  assert.deepEqual([89, 97, 106].map((p) => stateOf('long', plan, p)), ['stopped', 'waiting', 'reached']);
+});
+
+test('a market printed on a chart is matched exactly or not at all', () => {
+  const groups = [{ frames: ['1m', '5m', '15m', '30m', '1h', '4h', '1D'], symbols: [{ id: 'deriv:frxEURUSD', name: 'EUR/USD' }, { id: 'deriv:frxXAUUSD', name: 'Gold/USD' }, { id: 'deriv:R_75', name: 'Volatility 75 Index' }, { id: 'deriv:1HZ75V', name: 'Volatility 75 (1s) Index' }] }];
+  const name = (n) => findMarket(groups, n)?.name;
+  assert.deepEqual(['EURUSD, H1', 'XAUUSD', 'GOLD', 'Volatility 75', 'Volatility 75 (1s) Index', 'Not shown', 'EURUSDX'].map(name),
+    ['EUR/USD', 'Gold/USD', 'Gold/USD', 'Volatility 75 Index', 'Volatility 75 (1s) Index', undefined, undefined]);
+  assert.deepEqual(['H1', 'M15', '15m', '1 hour', 'Daily', '2h', 'Not shown'].map((f) => frameFor(f, groups[0].frames)), ['1h', '15m', '15m', '1h', '1D', '1h', '1h']);
+});
+
+test('fundamentals are read correctly and gaps are left as gaps', () => {
+  const bis = readBis('FREQ,REF_AREA,TITLE,TIME_PERIOD,OBS_VALUE\nM,US,"a, b",2026-09,3.7\nM,US,x,2026-10,NaN\nM,XM,x,2026-10,4.0\nM,XM,x,2026-09,3.9\nM,ZZ,x,2026-10,9\n');
+  assert.deepEqual(bis, { USD: { value: 3.7, date: '2026-09' }, EUR: { value: 4, date: '2026-10' } });
+  const now = Date.UTC(2026, 11, 4, 12);
+  const news = readCalendar([{ title: 'Jobs', country: 'USD', date: '2026-12-04T08:30:00-05:00', impact: 'High' }, { title: 'bad', country: 'USD', date: 'x' }]);
+  assert.equal(news[0].time, Date.UTC(2026, 11, 4, 13, 30));
+  assert.equal(newsFor(news, ['EUR', 'USD'], 4, now).length, 1);
+  assert.equal(newsFor(news, ['EUR', 'USD'], 1, now).length, 0);
+  assert.equal(newsFor(news, ['JPY', 'CHF'], 4, now).length, 0);
+  assert.match(brief({ news, rates: bis }, now), /USD 3.7.*2026-12-04T13:30 USD Jobs/s);
+  assert.equal(brief({}, now), '');
+  const strong = strengthOf({ USD: 0, EUR: 1, JPY: -4 });
+  assert.deepEqual(strong.map((x) => [x.currency, x.value]), [['EUR', 2], ['USD', 1], ['JPY', -3]]);
+});
+
+test('spikes, usual moves and sessions are worked out correctly', () => {
+  const prices = [100, 99.99, 99.98, 101, 100.99, 100.98, 100.97, 102];
+  const s = spikeStats({ prices, times: prices.map((_, i) => i) }, 1);
+  assert.deepEqual([s.spikes.map((x) => x.tick), s.since, s.longest, s.secondsPerTick], [[3, 7], 0, 4, 1]);
+  assert.equal(spikeStats({ prices: prices.map((p) => 200 - p), times: prices }, -1).spikes.length, 2);
+  assert.ok(Math.abs(spikeChance(1000, 1000) - 0.6323) < 0.0001);
+  assert.equal(spikeChance(1000, 0), 0);
+  assert.ok(Math.abs(usualMove(1000, 100, 525600) - 1000) < 1e-9); // a year at 100% volatility
+  const at = (iso) => Object.fromEntries(sessions(Date.parse(iso)).map((x) => [x.name, x]));
+  const winter = at('2026-12-02T14:00:00Z');
+  assert.deepEqual([winter.London.open, winter['New York'].open, winter.Tokyo.open], [true, true, false]);
+  assert.equal(new Date(winter.London.next).toISOString(), '2026-12-02T17:00:00.000Z');
+  assert.equal(new Date(at('2026-07-01T14:00:00Z').London.next).toISOString(), '2026-07-01T16:00:00.000Z'); // summer time
+  assert.ok(sessions(Date.parse('2026-12-05T14:00:00Z')).every((x) => !x.open)); // Saturday
 });

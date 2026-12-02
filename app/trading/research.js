@@ -2,10 +2,10 @@
 import { $, h, post, keep, remember, deleteButton } from './ui.js';
 
 const ideas = [
-  'How did the Turtle Traders size their positions?',
+  'How do interest rates move EUR/USD and gold?',
   'What does research say about moving average crossovers in forex?',
   'How do Deriv Boom and Crash indices work, and what are the risks?',
-  'What are Mark Minervini\'s rules for cutting losses?',
+  'How much of my account should I risk on one trade?',
 ];
 
 const safeUrl = (u) => (/^https?:\/\//i.test(u) ? u : undefined);

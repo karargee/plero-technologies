@@ -225,6 +225,7 @@ export const contentSections: ContentSection[] = [
       heading('markets', 'Live charts'),
       heading('tradeCheck', 'Trading: check my trade'),
       heading('strategies', 'Trading: strategies'),
+      heading('fundamentals', 'Trading: fundamentals'),
       heading('research', 'Trading: research'),
       heading('journal', 'Trading: journal'),
       heading('chart', 'Trading: advanced chart'),

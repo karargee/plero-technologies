@@ -96,16 +96,21 @@ export const pagesDefaults = {
   tradeCheck: {
     eyebrow: 'Trading tools',
     title: 'Send a screenshot of your trade.',
-    text: 'Find out what it is saying, which strategies fit, where a trade could go, and why. Add the same market on two or three timeframes for the fullest answer.',
+    text: 'See what it is saying and get a picture of where a trade could go. Add the same market on two or three timeframes for the fullest answer.',
   } as Heading,
   strategies: {
     eyebrow: 'Trading tools',
     title: 'Strategy library',
     text: 'Professional trading methods in plain words, each with a diagram, the markets it suits and an honest note on when it fails.',
   } as Heading,
+  fundamentals: {
+    eyebrow: 'Trading tools',
+    title: 'Know what moves the market',
+    text: 'Major news, interest rates and currency strength for forex and gold. Spike and movement tools for Deriv synthetics.',
+  } as Heading,
   research: {
     eyebrow: 'Trading tools',
-    title: 'Research any method or trader',
+    title: 'Research any method or market',
     text: 'Ask a question. The AI explains the rules, separates evidence from claims, and tells you where a method fails.',
   } as Heading,
   journal: {

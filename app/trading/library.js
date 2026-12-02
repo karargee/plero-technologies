@@ -45,7 +45,6 @@ export function diagram({ side, path, e, s, t }, W = 300, H = 160) {
 }
 
 let byId = new Map();
-export const strategyBy = (id) => byId.get(id)?.by ?? '';
 export const strategyName = (id) => byId.get(id)?.name ?? id;
 
 export function openStrategy(id) {
@@ -55,7 +54,6 @@ export function openStrategy(id) {
   $('detail').replaceChildren(diagram(s.diagram, 600, 260), h('div', {},
     h('h2', {}, s.name),
     h('p', {}, s.idea),
-    h('p', { class: 'hint' }, s.origin),
     h('p', {}, h('b', {}, 'Suits: '), marketsFor(s.id).map((m) => marketNames[m]).join(', ')),
     h('dl', { class: 'rows' },
       row('Look for', h('ul', {}, s.look.map((l) => h('li', {}, l)))),
@@ -71,9 +69,9 @@ export function setupLibrary(strategies) {
   let family = 'All';
   const cards = strategies.map((s) => ({
     s,
-    words: [s.name, s.by, s.family, s.idea, s.origin].join(' ').toLowerCase(),
+    words: [s.name, s.family, s.idea, ...s.look].join(' ').toLowerCase(),
     el: h('button', { class: 'card', type: 'button', onclick: () => openStrategy(s.id) }, diagram(s.diagram),
-      h('span', {}, h('b', {}, s.name), h('span', {}, s.idea), h('small', {}, s.by))),
+      h('span', {}, h('b', {}, s.name), h('span', {}, s.idea), h('small', {}, marketsFor(s.id).length === Object.keys(marketNames).length ? 'Any market' : marketsFor(s.id).map((m) => marketNames[m]).join(', ')))),
   }));
   const apply = () => {
     const q = $('find').value.trim().toLowerCase();
@@ -94,7 +92,7 @@ export function setupLibrary(strategies) {
   $('marketFilter').append(...Object.entries(marketNames).map(([id, name]) => h('option', { value: id }, name)));
   $('marketFilter').addEventListener('change', apply);
   $('marketNote').textContent = 'Deriv synthetic prices come from a random number generator. These methods can give you structure and limit losses, but none has a proven edge on them.';
-  $('proRules').append(...proRules.map((r) => h('li', {}, h('b', {}, r.title), h('p', {}, r.body), h('small', {}, r.by))));
+  $('proRules').append(...proRules.map((r) => h('li', {}, h('b', {}, r.title), h('p', {}, r.body))));
   apply();
   for (const d of [$('detail'), $('picker')]) d.addEventListener('click', (e) => { if (e.target === d) d.close(); });
 }

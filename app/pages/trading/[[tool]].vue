@@ -3,7 +3,7 @@ import { tradingNav } from '~/data/site'
 
 definePageMeta({
   key: 'trading', // one page for every tool, so switching keeps screenshots and results
-  validate: (route) => !route.params.tool || ['strategies', 'research', 'journal', 'chart'].includes(String(route.params.tool)),
+  validate: (route) => !route.params.tool || ['strategies', 'fundamentals', 'research', 'journal', 'chart'].includes(String(route.params.tool)),
   // Between tools the page scrolls itself (see below).
   scrollToTop: (_to, from) => !/^\/trading(\/|$)/.test(from.path),
 })
@@ -77,6 +77,7 @@ watch(() => route.path, async (path) => {
 <template>
   <div>
     <section class="page-hero page-hero--photo trading-hero" :style="{ '--hero-img': bg(images.marketsHeader) }">
+      <MarketBackground />
       <div class="container">
         <span class="eyebrow" style="color: var(--indigo-200)">{{ heading.eyebrow }}</span>
         <h1>{{ heading.title }}</h1>

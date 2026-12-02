@@ -1,10 +1,10 @@
 // The main page: drop in screenshots, get the trade explained.
 import { $, host, go, h, post } from './ui.js';
-import { showAnalysis, showMessage } from './analysis.js';
+import { showAnalysis, showMessage, showReading } from './analysis.js';
 
 const MAX = 4;
 const frames = ['Timeframe: read it for me', '1m', '5m', '15m', '30m', '1h', '2h', '4h', '1D', '1W', '1M'];
-let shots = []; // { url, width, height, timeframe, name, scale?, market? }
+let shots = []; // { url, width, height, timeframe, name, market? }
 let ready = false;
 let offReason = '';
 let busy = false;
@@ -94,7 +94,7 @@ async function run() {
   const sent = [...shots];
   busy = true;
   showShots();
-  showMessage('Reading your trade', `Looking at ${sent.length === 1 ? 'your screenshot' : `${sent.length} timeframes`} and checking every strategy. This can take a minute or two.`, true);
+  showReading(sent);
   try {
     const images = await pack(sent);
     const a = await post('/api/trading/analyse', { images, note: $('note').value, market: sent.length === 1 ? sent[0].market : undefined });

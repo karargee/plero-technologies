@@ -113,8 +113,7 @@ export function chartView(el, { onHover }) {
       paint();
       rebuild();
     },
-    // The chart as a PNG with its name and legend written on top, for the analysis. scale holds
-    // the prices at the top and bottom edge, so a plan can be drawn on it exactly.
+    // The chart as a PNG with its name and legend written on top, for the analysis.
     picture() {
       const shot = chart.takeScreenshot();
       const ratio = shot.width / el.clientWidth;
@@ -140,11 +139,9 @@ export function chartView(el, { onHover }) {
         write('EMA 50', col.amber, 500);
       }
       if (on.has('bands')) write('Bollinger Bands 20, 2', col.violet, 500);
-      const perPixel = (main.coordinateToPrice(0) - main.coordinateToPrice(100)) / 100;
-      const edge = main.coordinateToPrice(0) + (top / ratio) * perPixel;
       return {
         url: c.toDataURL('image/png'), width: c.width, height: c.height, name: `${data.symbol}, ${data.frame}`, timeframe: data.frame,
-        market: { symbol: data.id, frame: data.frame }, scale: { top: edge, bottom: edge - (c.height / ratio) * perPixel },
+        market: { symbol: data.id, frame: data.frame },
       };
     },
   };

@@ -61,7 +61,7 @@ export function toCsv(trades) {
   return `﻿${[columns, ...rows].map((r) => r.map((v) => cell(String(v))).join(',')).join('\r\n')}\r\n`;
 }
 
-function parse(csv) {
+export function parseCsv(csv) {
   const rows = [[]];
   let value = '';
   let quoted = false;
@@ -82,7 +82,7 @@ function parse(csv) {
 }
 
 export function fromCsv(csv) {
-  const [head, ...rows] = parse(String(csv).replace(/^﻿/, ''));
+  const [head, ...rows] = parseCsv(String(csv).replace(/^﻿/, ''));
   const at = Object.fromEntries(columns.map((name) => [name, (head ?? []).findIndex((h) => h.trim() === name)]));
   if (at.Market < 0 || at['Buy or Sell'] < 0) throw new UserError('That is not a journal file from this site.');
   const when = (v) => (Number.isFinite(Date.parse(v)) ? new Date(v).toISOString() : null);

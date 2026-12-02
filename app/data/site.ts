@@ -92,8 +92,9 @@ export interface NavLink {
 /** The pages under /trading. `view` is the matching section in app/trading/view.html. */
 export const tradingNav = [
   { view: 'analyse', page: 'tradeCheck', label: 'Check my trade', to: '/trading', hint: 'Send a screenshot, get it explained' },
-  { view: 'strategies', page: 'strategies', label: 'Strategies', to: '/trading/strategies', hint: 'Published methods and their rules' },
-  { view: 'research', page: 'research', label: 'Research', to: '/trading/research', hint: 'Ask about any method or trader' },
+  { view: 'strategies', page: 'strategies', label: 'Strategies', to: '/trading/strategies', hint: 'Professional methods and their rules' },
+  { view: 'fundamentals', page: 'fundamentals', label: 'Fundamentals', to: '/trading/fundamentals', hint: 'News, rates and spike tools' },
+  { view: 'research', page: 'research', label: 'Research', to: '/trading/research', hint: 'Ask about any method or market' },
   { view: 'journal', page: 'journal', label: 'Journal', to: '/trading/journal', hint: 'Record your wins and losses' },
   { view: 'chart', page: 'chart', label: 'Advanced chart', to: '/trading/chart', hint: 'Indicators, readings and 3D' },
 ] as const

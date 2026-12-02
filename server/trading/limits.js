@@ -1,4 +1,5 @@
-// Every AI request costs the site owner money, so none is sent without passing a daily limit.
+// Google Gemini is used on its free plan, so the site sets no limit on it. Claude charges for every
+// request, so with Claude none is sent without passing a daily limit.
 // The counts live in Supabase (supabase/003_ai_usage.sql) because the host runs many short-lived
 // copies of the server, and a count kept in memory would not be shared between them.
 import { createHash } from 'node:crypto';
@@ -33,11 +34,13 @@ async function count({ url, key }, visitor, perVisitor, perSite) {
 const country = (event) => getRequestHeader(event, 'x-vercel-ip-country');
 const off = () => new UserError('The AI reader is not switched on yet. Please check back soon.', 503);
 
-/** Counts one AI request, or explains why it cannot be made. If counting fails, nothing is sent. */
+/** Lets an AI request through, or explains why it cannot be made. With Claude, if counting fails nothing is sent. */
 export async function spend(event) {
   const s = settings(event);
-  if (!provider() || !s.key) throw off();
+  if (!provider()) throw off();
   if (!allowedIn(country(event))) throw new UserError('The AI tools are not available in your country.', 403);
+  if (provider() === 'gemini') return;
+  if (!s.key) throw off();
   // A one-way code that changes daily, so no visitor's address is ever stored.
   const ip = getRequestIP(event, { xForwardedFor: true }) || 'unknown';
   const day = new Date().toISOString().slice(0, 10);
@@ -58,12 +61,13 @@ let checked = { until: 0, counting: false };
 /** Whether the AI tools can run, and which setup step is missing if not. */
 export async function aiStatus(event) {
   const s = settings(event);
+  const here = allowedIn(country(event));
+  if (provider() === 'gemini') return { ready: here, ai: 'gemini', here, perDay: null, missing: [] };
   if (s.key && checked.until < Date.now()) {
     // A site limit of zero always answers "site" and counts nothing.
     const counting = await count(s, 'check', 0, 0).then((a) => a === 'site', () => false);
     checked = { until: Date.now() + 60_000, counting };
   }
   const missing = [!provider() && 'ai-key', !s.key && 'supabase-key', s.key && !checked.counting && 'usage-table'].filter(Boolean);
-  const here = allowedIn(country(event));
   return { ready: !missing.length && here, ai: provider(), here, perDay: s.perVisitor, missing };
 }

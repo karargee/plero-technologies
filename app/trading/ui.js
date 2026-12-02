@@ -50,6 +50,25 @@ export async function call(url, options) {
 }
 export const post = (url, data) => call(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
 
+export function download(file) {
+  const url = URL.createObjectURL(file);
+  const link = h('a', { href: url, download: file.name });
+  $('app').append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+// Parts of the page slide in as they are scrolled to. Without support they are simply there.
+const arriving = new IntersectionObserver((list) => {
+  for (const e of list) {
+    if (!e.isIntersecting) continue;
+    e.target.classList.add('here');
+    arriving.unobserve(e.target);
+  }
+}, { rootMargin: '0px 0px -8% 0px' });
+export const arrive = (els) => [...els].forEach((el) => { el.classList.add('arrive'); arriving.observe(el); });
+
 export const places = (n, digits) => digits ?? (n >= 1000 ? 2 : n >= 1 ? 4 : 6);
 export const price = (n, digits) => (digits === undefined
   ? n.toLocaleString('en-US', n >= 1 ? { minimumFractionDigits: 2, maximumFractionDigits: n >= 1000 ? 2 : 5 } : { maximumSignificantDigits: 6 })

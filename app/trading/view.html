@@ -1,4 +1,5 @@
 <div id="app">
+  <div class="sky" aria-hidden="true"><i></i><i></i><i></i></div>
   <section id="analyse" class="view" hidden>
     <div class="send">
       <form id="ask-ai">
@@ -13,7 +14,7 @@
           <button class="btn main" id="go">Analyse my trade</button>
         </div>
       </form>
-      <p class="masters">Checked against <a href="/trading/strategies" data-go="strategies"><span id="methods"></span> published methods</a> from traders including Jesse Livermore, Richard Wyckoff, William O'Neil, Linda Raschke, Mark Minervini and the Turtles.</p>
+      <p class="masters">Checked against <a href="/trading/strategies" data-go="strategies"><span id="methods"></span> professional methods</a>, <a href="/trading/fundamentals" data-go="fundamentals">today's news and interest rates</a>, and live prices.</p>
       <p class="hint" id="privacy"></p>
     </div>
     <div id="result" aria-live="polite"></div>
@@ -55,7 +56,7 @@
 
   <section id="strategies" class="view page" hidden>
     <div class="bar">
-      <input type="search" id="find" aria-label="Search strategies" placeholder="Search by name, trader or idea">
+      <input type="search" id="find" aria-label="Search strategies" placeholder="Search strategies">
       <div class="seg" id="filters" role="group" aria-label="Strategy type"></div>
       <label class="pick">I trade <select id="marketFilter"><option value="">any market</option></select></label>
     </div>
@@ -79,6 +80,40 @@
     <p class="hint" id="askPrivacy"></p>
     <p class="hint" id="askStatus" role="status"></p>
     <div id="notes"></div>
+  </section>
+
+  <section id="fundamentals" class="view page" hidden>
+    <div class="bar"><div class="seg" id="f-tabs" role="group" aria-label="What you trade"><button type="button" value="forex">Forex and gold</button><button type="button" value="synthetic">Deriv synthetics</button></div></div>
+
+    <div id="f-forex" class="funda">
+      <section class="panel next-news wide" id="f-next" aria-live="off"></section>
+      <section class="panel wide"><h2>Which markets are open</h2><div id="f-sessions" class="sessions"></div><p class="hint">Forex and gold usually move most when London and New York are both open.</p></section>
+      <section class="panel"><h2>Currency strength</h2><div id="f-strength"><div class="wait"></div></div></section>
+      <section class="panel"><h2>Compare two currencies</h2>
+        <div class="pairing"><select id="f-a" aria-label="First currency"></select><span>against</span><select id="f-b" aria-label="Second currency"></select></div>
+        <div id="f-pair"><div class="wait"></div></div></section>
+      <section class="panel wide"><h2>News this week</h2>
+        <div class="bar"><label class="pick">Show <select id="f-currency"><option value="">all currencies</option></select></label><label class="tick"><input type="checkbox" id="f-all"> Include smaller news</label></div>
+        <div id="f-news" class="news"><div class="wait"></div></div>
+        <p class="hint">Times are in your own time zone. Prices can jump past a stop loss when major news comes out. Calendar from Forex Factory.</p></section>
+      <section class="panel wide"><h2>Interest rates and inflation</h2><div id="f-rates"><div class="wait"></div></div></section>
+      <section class="panel wide gold"><h2>What moves gold</h2><ul>
+        <li><b>US interest rates.</b> Gold pays no interest, so it often falls when US rates are expected to rise, and rises when they are expected to fall.</li>
+        <li><b>The US dollar.</b> Gold is priced in dollars, so a stronger dollar often pushes it down.</li>
+        <li><b>Fear.</b> People often buy gold when there is war, a banking problem or a market crash.</li>
+        <li><b>Inflation.</b> High inflation can lift gold, unless it makes the central bank raise rates quickly.</li></ul></section>
+    </div>
+
+    <div id="f-synthetic" class="funda" hidden>
+      <section class="panel wide warn"><h2>News does not move these</h2><p>Deriv synthetic prices come from a random number generator. No news, interest rate or session affects them, and nothing can predict the next move. These tools show how much they move and how often they spike, so you can choose a sensible size and stop loss.</p></section>
+      <section class="panel wide"><h2>Boom and Crash spikes</h2>
+        <label class="pick">Index <select id="s-index"><option value="BOOM1000">Boom 1000</option><option value="BOOM900">Boom 900</option><option value="BOOM600">Boom 600</option><option value="BOOM500">Boom 500</option><option value="BOOM300N">Boom 300</option><option value="CRASH1000">Crash 1000</option><option value="CRASH900">Crash 900</option><option value="CRASH600">Crash 600</option><option value="CRASH500">Crash 500</option><option value="CRASH300N">Crash 300</option></select></label>
+        <div id="s-spikes"><div class="wait"></div></div></section>
+      <section class="panel"><h2>Chance of a spike</h2><label>How many ticks will you hold?<input type="number" id="s-ticks" inputmode="numeric" min="1" step="1" value="300"></label><div id="s-chance" class="answer" aria-live="polite"></div></section>
+      <section class="panel"><h2>How far Volatility indices move</h2>
+        <div class="pairing"><select id="s-vol" aria-label="Index"></select><select id="s-minutes" aria-label="Time"><option value="5">in 5 minutes</option><option value="15">in 15 minutes</option><option value="60" selected>in 1 hour</option><option value="240">in 4 hours</option><option value="1440">in 1 day</option></select></div>
+        <div id="s-move" class="answer"><div class="wait"></div></div></section>
+    </div>
   </section>
 
   <section id="journal" class="view page" hidden>

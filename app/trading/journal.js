@@ -1,5 +1,5 @@
 // The trade journal: write a trade down, say how it ended, keep a copy on the phone.
-import { $, go, h, svg, price, tone, kv, size, keep, remember, position, deleteButton } from './ui.js';
+import { $, go, h, svg, price, tone, kv, size, keep, remember, position, deleteButton, download } from './ui.js';
 import { newTrade, closeTrade, summary, toCsv, fromCsv, merge } from '../../shared/trading/journal.js';
 
 let trades = remember('journal', []);
@@ -118,12 +118,7 @@ const copied = (text) => { keep('journal-copied', true); say('j-status', text); 
 
 function save() {
   const file = copy();
-  const url = URL.createObjectURL(file);
-  const link = h('a', { href: url, download: file.name });
-  $('journal').append(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  download(file);
   copied(`Saved as ${file.name}. Look in Downloads or Files. It opens in Excel and Google Sheets.`);
 }
 
