@@ -16,5 +16,5 @@ export default route(async (event: any) => {
     facts(),
   ])
   const analysis = await analyseChart({ images, live, facts: brief(today), note: String(body.note ?? '').slice(0, 500).trim() })
-  return place(analysis, { market: live ? body.market : null, images, news: today.news })
+  return place(analysis, { market: live ? body.market : null, images, news: today.news, strength: today.strength })
 })

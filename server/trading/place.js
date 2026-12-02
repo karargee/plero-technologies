@@ -1,7 +1,8 @@
 // Turns the AI's ideas into something that can be placed: finds the market, gets its real prices,
 // checks each idea against them, and supplies the candles for the picture.
 import { orderFor, stateOf, tooFar, watchPlan } from '../../shared/trading/plan.js';
-import { atr, swingLevels } from '../../app/trading/indicators.js';
+import { readAction } from '../../shared/trading/action.js';
+import { atr, swingLevels } from '../../shared/trading/indicators.js';
 import { candles, markets } from './market.js';
 import { newsFor } from './fundamentals.js';
 
@@ -37,19 +38,52 @@ export function frameFor(printed, frames) {
   return frames.includes(use) ? use : frames.includes('1h') ? '1h' : frames.at(-1);
 }
 
+const larger = { '1m': '15m', '5m': '1h', '15m': '4h', '30m': '4h', '1h': '4h', '4h': '1D' };
+const SHOWN = 70;
+
+// The buy and the sell, worked out by fixed rules from live prices (shared/trading/action.js).
+async function bothSides(today, all, frames, analysis, strength) {
+  const higherFrame = frames.includes(larger[today.frame]) ? larger[today.frame] : null;
+  const higher = higherFrame ? (await candles(today.id, higherFrame).catch(() => null))?.candles : null;
+  const extra = [];
+  const read = { bullish: 1, bearish: -1 }[analysis.bias] ?? 0;
+  extra.push({ way: read, points: 1, buy: 'Your screenshot reads as bullish.', sell: 'Your screenshot reads as bearish.' });
+  const [a, b] = /^([A-Z]{3})\/([A-Z]{3})$/.exec(today.symbol)?.slice(1) ?? [];
+  const of = (c) => strength?.find((s) => s.currency === c)?.value;
+  if (of(a) !== undefined && of(b) !== undefined) {
+    const gap = of(a) - of(b);
+    extra.push({ way: gap > 0.15 ? 1 : gap < -0.15 ? -1 : 0, points: 1, buy: `${a} has been stronger than ${b} over the last 24 trading hours.`, sell: `${b} has been stronger than ${a} over the last 24 trading hours.` });
+  }
+  const action = readAction({ candles: all, higher, higherFrame, digits: today.digits, extra });
+  if (!action) return null;
+  // The rules and the reading of the screenshot must not contradict each other.
+  const against = action.better && read && read !== (action.better === 'buy' ? 1 : -1);
+  const off = all.length - SHOWN;
+  const move = (i) => Math.max(0, i - off);
+  return {
+    better: against ? null : action.better, lean: action.lean, against: Boolean(against), points: action.points, buy: action.buy, sell: action.sell,
+    marks: {
+      turns: action.turns.filter((t) => t.i >= off).map((t) => ({ ...t, i: t.i - off })),
+      broke: action.broke && action.broke.at >= off ? { ...action.broke, at: action.broke.at - off, from: move(action.broke.from) } : null,
+      zones: [action.zones.demand, action.zones.supply].map((z, k) => ({ i: z.kind === 'Untested area' ? SHOWN - 16 : move(z.i), near: z.near, end: z.end, kind: z.kind, buy: !k })),
+    },
+  };
+}
+
 const currenciesIn = (name) => {
   const pair = /^([A-Z]{3})\/([A-Z]{3})$/.exec(name);
   return pair ? [pair[1], pair[2]] : ['USD'];
 };
 
-export async function place(analysis, { market, images, news }) {
+export async function place(analysis, { market, images, news, strength }) {
   if (!analysis.is_chart) return analysis;
   let live = null;
   let today = null; // the market now, even if the screenshot is old
   let why = null;
+  let action = null;
   try {
     const { groups } = await markets();
-    const found = market ? { id: market.symbol } : findMarket(groups, analysis.instrument);
+    const found = market ? { id: market.symbol, frames: groups.find((g) => g.symbols.some((s) => s.id === market.symbol))?.frames ?? [] } : findMarket(groups, analysis.instrument);
     if (!found) why = 'This market is not one the site has live prices for.';
     else {
       const first = analysis.setups[0]?.image ?? 0;
@@ -59,7 +93,8 @@ export async function place(analysis, { market, images, news }) {
       const range = atr(data.candles).at(-1);
       // An old screenshot, or a misread axis, must not be drawn over today's prices.
       const read = Number(String(analysis.last_price).replace(/[^\d.]/g, ''));
-      today = { id: found.id, symbol: data.symbol, frame, source: data.source, digits: data.digits, synthetic: Boolean(data.synthetic), closed: Boolean(data.closed), last, range, candles: data.candles.slice(-70), levels: swingLevels(data.candles).map((l) => l.price) };
+      today = { id: found.id, symbol: data.symbol, frame, source: data.source, digits: data.digits, synthetic: Boolean(data.synthetic), closed: Boolean(data.closed), last, range, candles: data.candles.slice(-SHOWN), levels: swingLevels(data.candles).map((l) => l.price) };
+      action = await bothSides(today, data.candles, found.frames, analysis, strength);
       if (!market && read && Math.abs(read - last) > Math.max(12 * range, last * 0.004)) why = `The screenshot shows ${analysis.last_price}, but the price now is ${last}. It may be an old screenshot.`;
       else live = today;
     }
@@ -80,6 +115,7 @@ export async function place(analysis, { market, images, news }) {
     // A buy stop sits above the price, so its stop loss may be above the price too.
     return [{ ...s, pro, order, state: order === 'stop' ? 'waiting' : stateOf(s.direction, s.plan, live.last) }];
   });
+  if (action) return { ...analysis, setups, live, why, watch: null, action, today };
   if (setups.some((s) => s.plan)) return { ...analysis, setups, live, why, watch: null };
 
   // Nothing to place now, so show what would start a trade instead.

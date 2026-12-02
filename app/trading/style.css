@@ -340,6 +340,36 @@ dialog::backdrop { background: rgb(5 7 10 / .6); }
 .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); gap: 22px; }
 .gallery .place { position: static; }
 
+/* Buy and sell side by side */
+.duo { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px; align-items: start; }
+.side-card { display: grid; gap: 14px; padding: 18px; border: 2px solid var(--line); border-radius: 20px; }
+.side-card header { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.side-card h3, .winner h3 { font: 600 22px/1.25 Sora, Inter, sans-serif; }
+.side-card h4 { margin: 0; font-size: 16px; font-weight: 600; }
+.side-card .place { position: static; }
+.side-card .btn { justify-self: start; }
+.side-card.best { border-color: #d69a1c; box-shadow: 0 0 0 5px rgb(255 198 107 / .22); }
+.side-card.best .badge { background: #ffc66b; color: #14142b; font-weight: 600; }
+.orders { display: grid; gap: 8px; }
+.orders > div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 10px 14px; border-radius: 10px; background: var(--bg); border-left: 5px solid var(--accent); }
+.orders .loss { border-color: var(--down); }
+.orders .gain { border-color: var(--up); }
+.orders dd { font-size: 19px; font-weight: 600; }
+.side-card ul { display: grid; gap: 5px; padding: 0; list-style: none; }
+.side-card li { position: relative; padding-left: 22px; }
+.side-card li::before { position: absolute; left: 2px; font-weight: 700; content: '+' / ''; color: var(--up-text); }
+.side-card .against li::before { content: '−' / ''; color: var(--down-text); }
+.winner { display: grid; gap: 8px; padding: 20px 22px; border-radius: 16px; background: var(--bg); }
+.winner p { max-width: 80ch; font-size: 16px; }
+.winner.buy { background: color-mix(in srgb, var(--up) 12%, var(--panel)); }
+.winner.sell { background: color-mix(in srgb, var(--down) 11%, var(--panel)); }
+.tug { display: flex; gap: 4px; height: 16px; margin-top: 6px; }
+.tug i { flex-basis: 0; border-radius: 8px; animation: stretch .9s cubic-bezier(.22, 1, .36, 1) backwards; }
+.tug .gain { background: var(--up); transform-origin: left; }
+.tug .loss { background: var(--down); transform-origin: right; }
+.legend p { max-width: 80ch; margin-top: 12px; }
+.other .setup { margin-top: 16px; }
+
 /* Fundamentals */
 .funda { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
 .funda > .panel { display: grid; gap: 14px; align-content: start; }
@@ -420,6 +450,8 @@ td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
   .funda { grid-template-columns: minmax(0, 1fr); }
   .sessions, .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .place { position: static; }
+  .duo { grid-template-columns: minmax(0, 1fr); }
+  .side-card.best { order: -1; }
   .desk, .setup, .result > .reading, .result > .verdict, .result > .two { grid-template-columns: minmax(0, 1fr); }
   .plot { min-height: 360px; }
   #depth { margin-left: 0; }
@@ -433,6 +465,7 @@ td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
   .keep .btn { min-height: 48px; }
   .result { padding: 0 12px 24px; gap: 12px; }
   #pictures { padding: 8px 16px 32px; }
+  .side-card { padding: 12px; }
   .result > section { padding: 22px 16px; }
   .result > .verdict { padding: 28px 18px; }
   .sessions { grid-template-columns: minmax(0, 1fr); }

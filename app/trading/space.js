@@ -2,7 +2,7 @@
 // for the shape; exact prices are easier to read in 2D, which is also what the AI sees.
 import * as THREE from 'three';
 import { colours } from './chart.js';
-import { ema } from './indicators.js';
+import { ema } from '../../shared/trading/indicators.js';
 import { price } from './ui.js';
 
 const COUNT = 54;

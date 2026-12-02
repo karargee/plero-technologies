@@ -96,7 +96,7 @@ export const pagesDefaults = {
   tradeCheck: {
     eyebrow: 'Trading tools',
     title: 'Send a screenshot of your trade.',
-    text: 'Plero tells you what it is saying and draws a picture of where a trade could go. Add the same market on two or three timeframes for the fullest answer.',
+    text: 'Plero marks up the chart for a buy and for a sell, with the stop loss and take profit, and tells you which side is better. Add the same market on two or three timeframes for the fullest answer.',
   } as Heading,
   strategies: {
     eyebrow: 'Trading tools',

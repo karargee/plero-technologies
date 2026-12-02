@@ -1,7 +1,7 @@
 // Shows a finished analysis: what the trade says, where it could go, and what to learn from it.
 import { $, root, h, price, cap, kv, size, keep, remember, position, arrive, pleroAtWork } from './ui.js';
 import { openStrategy, strategyName } from './library.js';
-import { tradeCard, tradeView, watchView, orderName, digitsFor } from './tradecard.js';
+import { tradeCard, tradeView, sideView, watchView, orderName, digitsFor } from './tradecard.js';
 import { planTrade } from './journal.js';
 import { prose } from './research.js';
 
@@ -57,7 +57,7 @@ const states = {
 const marketOf = (a, live) => live?.symbol ?? (a.instrument === 'Not shown' ? 'Your market' : a.instrument);
 
 /* Every picture is kept in this browser, so it is still there after a refresh. */
-const KEEP = 8;
+const KEEP = 10;
 function show(view) {
   keep('pictures', [view, ...remember('pictures', [])].slice(0, KEEP));
   return tradeCard(view);
@@ -73,6 +73,55 @@ export function showPictures(skip = 0) {
   h('div', { class: 'gallery' }, all.map((view) => {
     try { return tradeCard(view, { quiet: true }); } catch { return null; } // one kept by an older version of the site
   })));
+}
+
+/* ---------- Buy and sell, side by side ---------- */
+
+function sideCard(side, a) {
+  const { action, today } = a;
+  const plan = action[side];
+  const best = action.better === side;
+  const d = digitsFor(today);
+  const row = (name, p, cls) => h('div', { class: cls }, h('dt', {}, name), h('dd', { class: 'num' }, price(p, d)));
+  const list = (items, cls) => items.length > 0 && h('ul', { class: cls }, items.map((x) => h('li', {}, x)));
+  return h('article', { class: `side-card ${side} ${best ? 'best' : ''}` },
+    h('header', {}, h('h3', {}, side === 'buy' ? 'If you buy' : 'If you sell'), h('span', { class: 'badge' }, best ? 'Better choice' : action.better ? 'Weaker side' : action.against ? 'Mixed signals' : 'No clear winner')),
+    show(sideView(side, { action, today, market: today.symbol })),
+    h('dl', { class: 'orders' },
+      row(plan.order === 'market' ? `${side === 'buy' ? 'Buy' : 'Sell'} now, near` : `${side === 'buy' ? 'Buy' : 'Sell'} limit at`, plan.entry, ''), row('Stop loss (SL)', plan.stop, 'loss'),
+      plan.targets.map((t, i) => row(`Take profit ${i + 1} (TP${i + 1})`, t.price, 'gain'))),
+    h('h4', {}, `Reasons to ${side}`), list(plan.good, 'for') || h('p', { class: 'hint' }, 'Price action gives no reason for this side right now.'),
+    plan.bad.length > 0 && [h('h4', {}, 'Reasons against it'), list(plan.bad, 'against')],
+    h('button', { class: 'btn', type: 'button', onclick: () => planTrade({ market: today.symbol, side: plan.direction, entry: plan.entry, stop: plan.stop, target: plan.targets[0].price, note: `${plan.zone.kind}, ${a.action.points[side]} points for` }) }, 'Save to my journal'));
+}
+
+function bothSides(a) {
+  const { action, today } = a;
+  const { buy, sell } = action.points;
+  const name = { buy: 'Buying', sell: 'Selling' };
+  const say = action.better ? `${name[action.better]} is the better choice right now`
+    : action.against ? 'Mixed signals: waiting is better' : 'No clear winner: waiting is better';
+  const more = action.better ? `Price action gives buying ${buy} points and selling ${sell}. If you take a trade, take the ${action.better} and leave the other one.`
+    : action.against ? `The chart rules lean towards ${action.lean === 'buy' ? 'buying' : 'selling'} (${buy} points for buying, ${sell} for selling), but your screenshot reads the other way.`
+      : `Price action gives buying ${buy} points and selling ${sell}. One side needs at least 3 more than the other to be called better.`;
+  return [
+    h('div', { class: `winner ${action.better ?? ''}` }, h('h3', {}, say), h('p', {}, more),
+      h('div', { class: 'tug', role: 'img', 'aria-label': `${buy} points for buying, ${sell} for selling` }, h('i', { class: 'gain', style: `flex-grow:${buy || 0.15}` }), h('i', { class: 'loss', style: `flex-grow:${sell || 0.15}` })),
+      h('div', { class: 'ends' }, h('span', {}, `Buy ${buy}`), h('span', {}, `Sell ${sell}`))),
+    a.why && h('p', { class: 'late' }, `${a.why} The pictures below use the prices now.`),
+    h('p', { class: 'hint' }, `Drawn on live ${today.symbol} prices from ${today.source}. Your broker's prices can be slightly different, so check them first.${today.closed ? ' This market is closed now.' : ''}`),
+    h('div', { class: 'duo' }, sideCard('buy', a), sideCard('sell', a)),
+    h('details', { class: 'legend' }, h('summary', {}, 'What the marks mean, and how Plero chooses'),
+      h('dl', { class: 'rows' }, [
+        ['HH, HL', 'Higher high and higher low. Both together show buyers in control.'], ['LH, LL', 'Lower high and lower low. Both together show sellers in control.'],
+        ['BOS', 'Break of structure: a candle closed past an old high or low, and the move carried on.'], ['CHoCH', 'Change of character: the break went against the last one, which can be the start of a turn.'],
+        ['Demand, Supply', 'Where price left fast before. Buyers may be waiting at demand and sellers at supply.'], ['White arrow', 'The route price must take for the idea to work. It is not a forecast.'],
+      ].map(([k, v]) => h('div', {}, h('dt', {}, k), h('dd', {}, v)))),
+      h('p', {}, 'Points come from fixed rules: 2 each for structure, the last break and the larger timeframe, and 1 each for the averages, momentum, place in the range, sweeps, fresh zones, currency strength and your screenshot. They are not a chance of winning.'),
+      h('p', {}, 'We tested these rules on past prices of gold, forex, Bitcoin and Volatility 75. Over 1,007 trades the better side won 37% of the time and came out about even before costs. Use them to see the chart clearly and to limit losses, not as a promise of profit.')),
+    today.synthetic && h('p', { class: 'hint' }, /boom/i.test(today.symbol) ? 'Boom spikes upward without warning, and a spike can jump past the stop loss of a sell.' : /crash/i.test(today.symbol) ? 'Crash drops without warning, and a drop can jump past the stop loss of a buy.' : 'This index comes from a random number generator, so these marks have no proven edge on it.'),
+    a.setups.length > 0 && h('details', { class: 'other' }, h('summary', {}, `${a.setups.length === 1 ? 'One more idea' : `${a.setups.length} more ideas`} from the strategy library`), a.setups.map((s) => setupRow(s, a))),
+  ];
 }
 
 // No good trade yet, so the picture shows what would start one.
@@ -99,7 +148,7 @@ function setupRow(s, a) {
   const passed = s.pro.filter((c) => c.ok).length;
   const para = (title, text) => h('p', {}, h('b', {}, title), text);
   return h('article', { class: 'setup' },
-    plan ? show(tradeView(s, { live, market, method: strategyName(s.strategy_id) }))
+    plan ? (a.action ? tradeCard : show)(tradeView(s, { live, market, method: strategyName(s.strategy_id) }))
       : h('p', { class: 'error' }, 'The prices could not be read from your chart, so there is no picture for this idea. Send a screenshot that shows the price axis.'),
     h('div', {},
       h('header', {}, h('h3', {}, strategyName(s.strategy_id)), h('span', { class: `badge ${s.direction}` }, s.direction === 'long' ? 'Buy' : 'Sell')),
@@ -184,10 +233,10 @@ export function showAnalysis(a, shots, { ask } = {}) {
     h('section', { class: `verdict ${a.bias}` },
       h('div', {}, h('span', { class: `badge ${a.bias}` }, cap(a.bias)), h('h2', { class: 'title' }, a.headline),
         h('p', {}, a.plain_words), h('p', { class: 'hint' }, a.structure)),
-      kv([['Market', a.instrument], ['Last price', a.last_price], ['Chart clarity', cap(a.confidence)], ['Timeframes', a.readings.map((r) => r.timeframe).join(', ')], ['Strategies that fit', fits.filter((c) => c.fit !== 'not_checked').length], ['Trade ideas', a.setups.length || 'None']])),
+      kv([['Market', a.instrument], ['Last price', a.last_price], ['Chart clarity', cap(a.confidence)], ['Timeframes', a.readings.map((r) => r.timeframe).join(', ')], ['Strategies that fit', fits.filter((c) => c.fit !== 'not_checked').length], a.action ? ['Better side', { buy: 'Buy', sell: 'Sell' }[a.action.better] ?? 'Wait'] : ['Trade ideas', a.setups.length || 'None']])),
     h('section', {},
-      h('div', { class: 'split' }, h('h2', {}, a.watch ? 'No good trade right now' : 'Where a trade could go'), a.setups.some((s) => s.plan) && sizeInputs()),
-      a.setups.length ? [h('p', { class: 'wide-text' }, a.live ? `Drawn on live ${a.live.symbol} prices from ${a.live.source}. Your broker's prices can be slightly different, so check them before you place anything.${a.live.closed ? ' This market is closed now.' : ''}` : a.why), a.setups.map((s) => setupRow(s, a))]
+      h('div', { class: 'split' }, h('h2', {}, a.action ? 'Buy or sell?' : a.watch ? 'No good trade right now' : 'Where a trade could go'), a.setups.some((s) => s.plan) && sizeInputs()),
+      a.action ? bothSides(a) : a.setups.length ? [h('p', { class: 'wide-text' }, a.live ? `Drawn on live ${a.live.symbol} prices from ${a.live.source}. Your broker's prices can be slightly different, so check them before you place anything.${a.live.closed ? ' This market is closed now.' : ''}` : a.why), a.setups.map((s) => setupRow(s, a))]
         : !a.watch && h('p', {}, 'No picture could be made, because the prices could not be read and the market was not recognised. Send a screenshot that shows the market name and the price axis.'),
       a.watch && watchRow(a)),
     section(many ? 'What each timeframe says' : 'What this timeframe says', '',

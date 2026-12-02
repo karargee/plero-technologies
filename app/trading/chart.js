@@ -1,6 +1,6 @@
 // The interactive chart, built on TradingView's open-source Lightweight Charts.
 import { createChart, CandlestickSeries, HistogramSeries, LineSeries, LineStyle } from 'lightweight-charts';
-import { bollinger, ema, macd, rsi } from './indicators.js';
+import { bollinger, ema, macd, rsi } from '../../shared/trading/indicators.js';
 import { $, places } from './ui.js';
 
 // Canvas needs real colours, so each CSS variable is resolved through an element.

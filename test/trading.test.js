@@ -14,7 +14,8 @@ import { brief, newsFor, readBis, readCalendar } from '../server/trading/fundame
 import { findMarket, frameFor } from '../server/trading/place.js';
 import { sessions, spikeChance, spikeStats, strengthOf, usualMove } from '../shared/trading/numbers.js';
 import * as gemini from '../server/trading/gemini.js';
-import { atr, bollinger, ema, macd, readings, rsi, swingLevels } from '../app/trading/indicators.js';
+import { findSwings, findZone, lastBreak, readAction, structureOf } from '../shared/trading/action.js';
+import { atr, bollinger, ema, macd, readings, rsi, swingLevels } from '../shared/trading/indicators.js';
 
 const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 const answer = {
@@ -389,4 +390,51 @@ test('an answer with no trade still comes with prices for a picture', async () =
   const out = await (await send('/api/trading/analyse', { images: [shot('1h')] })).json();
   assert.ok(out.watch.buy.entry > 110 && out.watch.sell.entry < 90);
   assert.equal(out.watch.last, 100);
+});
+
+// A path through the given prices, with a few candles between each.
+const walk = (points, between = 5) => {
+  const out = [];
+  for (let k = 1; k < points.length; k++) {
+    for (let j = 0; j < between; j++) {
+      const at = (n) => points[k - 1] + ((points[k] - points[k - 1]) * n) / between;
+      const [open, close] = [at(j), at(j + 1)];
+      out.push({ open, close, high: Math.max(open, close) + 0.1, low: Math.min(open, close) - 0.1 });
+    }
+  }
+  return out;
+};
+const rising = [100, 106, 103, 110, 107, 115, 111, 119, 115, 124, 120, 129, 125, 134, 130];
+const falling = rising.map((v) => 240 - v);
+
+test('structure, breaks and the two plans are read from candles', () => {
+  const up = walk(rising);
+  assert.equal(structureOf(findSwings(up)), 1);
+  assert.equal(structureOf(findSwings(walk(falling))), -1);
+  assert.deepEqual([lastBreak(up).way, lastBreak(up).label], [1, 'BOS']);
+  // Rising, then a fall through the last low: the character changes.
+  const turned = walk([...rising, 137, 118]);
+  assert.deepEqual([lastBreak(turned).way], [-1]);
+  for (const [path, way] of [[rising, 'buy'], [falling, 'sell']]) {
+    const a = readAction({ candles: walk(path), digits: 2 });
+    assert.equal(a.better, way);
+    for (const s of ['buy', 'sell']) {
+      const p = a[s];
+      const built = buildPlan(p.direction, p.entry, p.stop, p.targets.map((t) => t.price));
+      assert.equal(built.targets.length, 2, s); // the stop and both targets are on the right sides
+      assert.ok(p.targets[0].r >= 1 && p.targets[1].r >= 2);
+      assert.ok(p.order === 'market' || (a.last - p.entry) * (s === 'buy' ? 1 : -1) > 0);
+    }
+  }
+  assert.equal(readAction({ candles: up.slice(0, 40) }), null);
+});
+
+test('the rules are the same for both sides: an upside-down chart gives the mirror answer', () => {
+  const flip = (c) => c.map((x) => ({ open: 300 - x.open, close: 300 - x.close, high: 300 - x.low, low: 300 - x.high }));
+  for (const path of [rising, falling, [100, 108, 102, 107, 101, 109, 103, 106, 100, 108, 102, 107, 103, 105]]) {
+    const c = walk(path);
+    const [a, b] = [readAction({ candles: c, digits: 4 }), readAction({ candles: flip(c), digits: 4 })];
+    assert.deepEqual([a.points.buy, a.points.sell], [b.points.sell, b.points.buy]);
+    assert.ok(Math.abs(a.buy.entry - (300 - b.sell.entry)) < 0.001 && Math.abs(a.buy.stop - (300 - b.sell.stop)) < 0.001);
+  }
 });

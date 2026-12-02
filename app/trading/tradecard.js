@@ -2,7 +2,9 @@
 import { h, price, places, download } from './ui.js';
 
 const W = 1080;
-const H = 1080;
+const SQUARE = 1080;
+const TALL = 1390; // with the reasons underneath
+const heightOf = (view) => (view.why ? TALL : SQUARE);
 const still = matchMedia('(prefers-reduced-motion: reduce)');
 const ease = (t) => 1 - (1 - Math.min(1, Math.max(0, t))) ** 3;
 const colour = { up: '#2fc79b', down: '#ff7a66', entry: '#a9acff', now: '#ffffff', soft: '#b9b8dc' };
@@ -61,8 +63,115 @@ export function watchView(watch, { market }) {
   };
 }
 
+/** A marked-up chart for one side. Zones, swings and breaks are drawn where the rules found them. */
+export function sideView(side, { action, today, market }) {
+  const plan = action[side];
+  const way = side === 'buy' ? 'Buy' : 'Sell';
+  return {
+    made: Date.now(), market, sub: `${today.frame} chart, ${plan.zone.kind.toLowerCase()}`, digits: digitsFor(today), tone: side,
+    label: `${way} ${plan.order === 'market' ? 'now' : 'limit'}`.toUpperCase(), bars: small(today, 70), marks: action.marks,
+    ribbon: action.better === side ? 'BETTER CHOICE' : action.better ? 'WEAKER SIDE' : action.against ? 'MIXED SIGNALS' : 'NO CLEAR WINNER', best: action.better === side,
+    zones: [[plan.entry, plan.targets.at(-1).price, 1], [plan.entry, plan.stop, 0]],
+    path: [plan.entry, plan.targets[0].price, plan.targets[1].price],
+    levels: [['Entry', plan.entry, 'entry'], ['Stop loss (SL)', plan.stop, 'down'], ...plan.targets.map((x, i) => [`Take profit (TP${i + 1})`, x.price, 'up']), ...(plan.order === 'market' ? [] : [['Price now', today.last, 'now']])],
+    why: { points: `${action.points[side]} points for, ${action.points[side === 'buy' ? 'sell' : 'buy']} against`, good: plan.good.slice(0, 4), bad: plan.bad.slice(0, 2) },
+    foot: `TP1 wins ${plan.targets[0].r.toFixed(1)}, TP2 wins ${plan.targets[1].r.toFixed(1)}, for every 1 risked`,
+  };
+}
+
+// The marks a price-action trader would draw by hand.
+function drawMarks(g, view, { box, y, step, t }) {
+  const { turns, broke, zones } = view.marks;
+  const x = (i) => box.x + step * (i + 0.5);
+  const end = box.x + box.w * 0.71;
+  const show = ease((t - 0.35) / 0.3);
+  if (!show) return;
+  g.save();
+  g.beginPath();
+  g.rect(box.x, box.y - 24, box.w, box.h + 48);
+  g.clip();
+  g.globalAlpha = show;
+  for (const z of zones) {
+    const [top, low] = [z.near, z.end].map(y).sort((a, b) => a - b);
+    const deep = Math.max(10, low - top);
+    g.fillStyle = z.buy ? 'rgba(47,199,155,.2)' : 'rgba(255,122,102,.2)';
+    g.fillRect(x(z.i), top, end - x(z.i), deep);
+    g.strokeStyle = z.buy ? colour.up : colour.down;
+    g.lineWidth = 1.5;
+    g.strokeRect(x(z.i), top, end - x(z.i), deep);
+    write(g, z.kind, Math.max(box.x + 6, Math.min(x(z.i) + 8, end - 130)), z.buy ? top - 8 : top + deep + 24, // the swing label is on the other side
+      { size: 21, weight: 600, fill: z.buy ? colour.up : colour.down, max: 180 });
+  }
+  g.setLineDash([3, 7]);
+  g.strokeStyle = 'rgba(255,255,255,.4)';
+  g.lineWidth = 2;
+  for (const high of [true, false]) {
+    const two = turns.filter((s) => s.high === high).slice(-3);
+    if (two.length < 2) continue;
+    g.beginPath();
+    two.forEach((s, k) => (k ? g.lineTo(x(s.i), y(s.price)) : g.moveTo(x(s.i), y(s.price))));
+    g.stroke();
+  }
+  g.setLineDash([]);
+  for (const s of turns.slice(-8)) if (s.label) write(g, s.label, x(s.i), s.high ? y(s.price) - 10 : y(s.price) + 26, { size: 21, weight: 700, fill: s.label[0] === 'H' ? colour.up : colour.down, align: 'center', max: 60 });
+  if (broke) {
+    g.strokeStyle = '#ffc66b';
+    g.setLineDash([10, 6]);
+    g.lineWidth = 2.5;
+    g.beginPath();
+    g.moveTo(x(broke.from), y(broke.price));
+    g.lineTo(x(broke.at), y(broke.price));
+    g.stroke();
+    g.setLineDash([]);
+    write(g, broke.label, (x(broke.from) + x(broke.at)) / 2, broke.way > 0 ? y(broke.price) + 25 : y(broke.price) - 9, { size: 21, weight: 700, fill: '#ffc66b', align: 'center', max: 90 });
+  }
+  g.restore();
+}
+
+// The route the idea needs: back to the entry, then to each target.
+function drawPath(g, view, { box, y, from, last, t }) {
+  const k = ease((t - 0.7) / 0.3);
+  if (!k) return;
+  const wide = box.x + box.w - from;
+  const [entry, one, two] = view.path.map(y);
+  const pts = [[from - 4, last], [from + wide * 0.26, entry], [from + wide * 0.5, one], [from + wide * 0.62, one + (entry - one) * 0.3], [from + wide * 0.88, two]];
+  g.save();
+  g.globalAlpha = k;
+  g.strokeStyle = '#fff';
+  g.fillStyle = '#fff';
+  g.lineWidth = 4;
+  g.lineJoin = 'round';
+  g.setLineDash([12, 8]);
+  g.beginPath();
+  pts.forEach(([a, b], i) => (i ? g.lineTo(a, b) : g.moveTo(a, b)));
+  g.stroke();
+  g.setLineDash([]);
+  const [[ax, ay], [bx, by]] = pts.slice(-2);
+  g.translate(bx, by);
+  g.rotate(Math.atan2(by - ay, bx - ax));
+  g.beginPath();
+  g.moveTo(8, 0);
+  g.lineTo(-16, -11);
+  g.lineTo(-16, 11);
+  g.fill();
+  g.restore();
+}
+
+function drawWhy(g, view) {
+  const { why } = view;
+  round(g, 48, 960, W - 96, 268, 18, 'rgba(255,255,255,.07)');
+  write(g, view.ribbon, 76, 1004, { size: 28, weight: 700, font: 'Sora', fill: view.best ? '#ffc66b' : '#fff', max: 460 });
+  write(g, why.points, W - 76, 1004, { size: 24, weight: 600, fill: colour.soft, align: 'right', max: 440 });
+  const lines = [...why.good.map((x) => [x, true]), ...why.bad.map((x) => [x, false])].slice(0, why.good.length ? 5 : 2);
+  lines.forEach(([text, good], i) => {
+    write(g, good ? '+' : '−', 76, 1046 + i * 39, { size: 32, weight: 700, fill: good ? colour.up : colour.down });
+    write(g, text, 108, 1044 + i * 39, { size: 25, max: W - 190 });
+  });
+}
+
 // t runs from 0 to 1 as the picture draws itself.
 function draw(g, view, t) {
+  const H = heightOf(view);
   const { market, digits, bars } = view;
   const [main, light] = tones[view.tone];
   const back = g.createLinearGradient(0, 0, W, H);
@@ -113,6 +222,7 @@ function draw(g, view, t) {
   for (const [a, b, win] of view.zones) zone(a, b, win ? 'rgba(47,199,155,.26)' : 'rgba(255,122,102,.28)');
 
   const step = (box.w * 0.7) / Math.max(1, bars.length);
+  if (view.marks) drawMarks(g, view, { box, y, step, t });
   bars.forEach(([open, high, low, close], i) => {
     const k = ease((t * 2.2 - i / bars.length) * 2);
     if (!k) return;
@@ -124,6 +234,8 @@ function draw(g, view, t) {
     g.fillRect(x - step * 0.34, top, step * 0.68, Math.max(3, y(Math.min(open, close)) - top));
   });
   g.globalAlpha = 1;
+
+  if (view.path) drawPath(g, view, { box, y, from, last: y(bars.at(-1)[3]), t });
 
   // Labels never cover each other: they are spread out, and a thin line joins each to its price.
   const tall = 84;
@@ -160,16 +272,17 @@ function draw(g, view, t) {
   }
 
   // Foot
+  if (view.why) drawWhy(g, view);
   g.fillStyle = 'rgba(255,255,255,.14)';
-  g.fillRect(48, 944, W - 96, 2);
-  write(g, view.foot, 48, 996, { size: 32, weight: 600, max: 640 });
-  write(g, `${new Date(view.made).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}. Education, not financial advice. You can lose money.`, 48, 1038, { size: 23, fill: colour.soft, max: 690 });
-  write(g, 'pleropay.com', W - 48, 1016, { size: 32, weight: 700, font: 'Sora', align: 'right', max: 260 });
+  g.fillRect(48, H - 136, W - 96, 2);
+  write(g, view.foot, 48, H - 84, { size: 32, weight: 600, max: 660 });
+  write(g, `${new Date(view.made).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}. Education, not financial advice. You can lose money.`, 48, H - 42, { size: 23, fill: colour.soft, max: 690 });
+  write(g, 'pleropay.com', W - 48, H - 64, { size: 32, weight: 700, font: 'Sora', align: 'right', max: 260 });
 }
 
 /** A picture that draws itself when it comes into view, with a button to save it. */
 export function tradeCard(view, { quiet } = {}) {
-  const canvas = h('canvas', { width: W, height: H, role: 'img' });
+  const canvas = h('canvas', { width: W, height: heightOf(view), role: 'img' });
   canvas.setAttribute('aria-label', `${view.label} on ${view.market}. ${view.levels.map(([name, p]) => `${name} ${num(p, view.digits)}`).join(', ')}.`);
   const g = canvas.getContext('2d');
   const finish = () => draw(g, view, 1);
@@ -194,7 +307,7 @@ export function tradeCard(view, { quiet } = {}) {
 
   const status = h('span', { class: 'hint', role: 'status' });
   const file = () => new Promise((ok) => {
-    const copy = h('canvas', { width: W, height: H });
+    const copy = h('canvas', { width: W, height: heightOf(view) });
     draw(copy.getContext('2d'), view, 1);
     copy.toBlob((b) => ok(new File([b], `${view.market.replace(/[^A-Za-z0-9]+/g, '-')}-${view.tone}.png`, { type: 'image/png' })), 'image/png');
   });

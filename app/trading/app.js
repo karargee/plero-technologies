@@ -2,7 +2,7 @@
 // host element is on the page (the chart needs to read its colours).
 import { $, host, root, go, h, svg, call, price, places, signed, tone, remember, keep } from './ui.js';
 import { chartView, studies } from './chart.js';
-import { readings } from './indicators.js';
+import { readings } from '../../shared/trading/indicators.js';
 import { setupLibrary } from './library.js';
 import { researchReady, setupResearch } from './research.js';
 import { setupJournal, planTrade } from './journal.js';
