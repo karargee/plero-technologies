@@ -1,7 +1,7 @@
 // The same three jobs as claude.js, done by Google Gemini, which has a free plan.
 // https://ai.google.dev/gemini-api/docs (Interactions API)
 import { z } from 'zod';
-import { Analysis, ANALYST, TEACHER, candleTable } from './claude.js';
+import { Analysis, ANALYST, DERIV_FACTS, TEACHER, candleTable } from './claude.js';
 import { finishAnalysis } from '../../shared/trading/plan.js';
 import { UserError } from '../../shared/trading/errors.js';
 
@@ -130,7 +130,9 @@ const RESEARCHER = `You explain trading methods, traders and markets for a site 
 
 Separate what is documented from what is only claimed. Name the books, interviews, regulators or studies you are relying on when you are sure they exist. Never invent a source, a quote, a statistic or a web address. If you are not sure of something, or it may have changed recently, say so. Treat sellers of courses and signals as weak evidence, and say when no reliable performance evidence exists. Never promise a result.
 
-Format: plain text only. Use lines starting with "## " for headings and "- " for bullets, with no other markup. Cover, where relevant: what it is, who uses it, the rules (setup, entry, stop, exit, position size), the markets and timeframes it suits, what the evidence says, and how it fails. Start directly with the write-up, and keep it under 600 words. If the question is not about trading or markets, say so in one sentence and stop.`;
+Format: plain text only. Use lines starting with "## " for headings and "- " for bullets, with no other markup. Cover, where relevant: what it is, who uses it, the rules (setup, entry, stop, exit, position size), the markets and timeframes it suits, what the evidence says, and how it fails. Start directly with the write-up, and keep it under 600 words. If the question is not about trading or markets, say so in one sentence and stop.
+
+${DERIV_FACTS}`;
 
 export async function research(question) {
   const text = await generate({ system: RESEARCHER, input: question, config: { max_output_tokens: 12000, thinking_level: 'medium' }, read: (t) => t, each: 35_000 });
