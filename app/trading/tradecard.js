@@ -63,14 +63,15 @@ export function watchView(watch, { market }) {
 }
 
 /** What has to happen before this side may be entered, and what has happened already. */
-export function whenFor(side, { action, today }) {
+export function whenFor(side, { action, today, times }) {
   const { zone, when } = action[side];
   const p = (n) => price(n, digitsFor(today));
   const buy = side === 'buy';
-  const ready = when.turned && action.better === side;
+  // "Now" is only said when the signal, the better side and the timeframes all agree.
+  const ready = when.turned && action.better === side && Boolean(times?.best);
   return {
     ready,
-    state: ready ? 'SIGNAL IS THERE NOW' : when.turned ? (action.better ? 'SIGNAL, BUT WEAKER SIDE' : 'SIGNAL, BUT NO CLEAR SIDE') : when.touched ? 'ZONE REACHED, WAIT FOR CANDLE' : 'NOT YET, WAIT FOR PRICE',
+    state: ready ? 'SIGNAL IS THERE NOW' : when.turned ? (action.better === side ? 'SIGNAL, BUT TIMEFRAMES DISAGREE' : action.better ? 'SIGNAL, BUT WEAKER SIDE' : 'SIGNAL, BUT NO CLEAR SIDE') : when.touched ? 'ZONE REACHED, WAIT FOR CANDLE' : 'NOT YET, WAIT FOR PRICE',
     steps: [
       [`Price ${buy ? 'falls' : 'rises'} to ${p(zone.near)}`, when.touched],
       [`A ${today.frame} candle closes back ${buy ? 'above' : 'below'} ${p(zone.near)}, ${buy ? 'green' : 'red'} and strong`, when.turned],
@@ -80,14 +81,16 @@ export function whenFor(side, { action, today }) {
 }
 
 /** A marked-up chart for one side. Zones, swings and breaks are drawn where the rules found them. */
-export function sideView(side, { action, today, market }) {
+export function sideView(side, { action, today, times, market }) {
   const plan = action[side];
+  const when = whenFor(side, { action, today, times });
+  const order = when.ready ? ' now' : plan.order === 'limit' ? ' limit' : action.better && action.better !== side ? ': skip' : ': wait';
   const way = side === 'buy' ? 'Buy' : 'Sell';
   return {
     made: Date.now(), market, sub: `${today.frame} chart, ${plan.zone.kind.toLowerCase()}`, digits: digitsFor(today), tone: side,
-    label: `${way} ${plan.order === 'market' ? 'now' : 'limit'}`.toUpperCase(), bars: small(today, 70), marks: action.marks,
-    ribbon: action.better === side ? 'BETTER CHOICE' : action.better ? 'WEAKER SIDE' : action.against ? 'MIXED SIGNALS' : 'NO CLEAR WINNER', best: action.better === side,
-    when: whenFor(side, { action, today }),
+    label: `${way}${order}`.toUpperCase(), bars: small(today, 70), marks: action.marks,
+    ribbon: action.better === side ? (times?.best ? 'BETTER CHOICE' : 'STRONGER SIDE, BUT WAIT') : action.better ? 'WEAKER SIDE' : action.against ? 'MIXED SIGNALS' : 'NO CLEAR WINNER', best: action.better === side,
+    when,
     zones: [[plan.entry, plan.targets.at(-1).price, 1], [plan.entry, plan.stop, 0]],
     path: [plan.entry, plan.targets[0].price, plan.targets[1].price],
     levels: [['Entry', plan.entry, 'entry'], ['Stop loss (SL)', plan.stop, 'down'], ...plan.targets.map((x, i) => [`Take profit (TP${i + 1})`, x.price, 'up']), ...(plan.order === 'market' ? [] : [['Price now', today.last, 'now']])],

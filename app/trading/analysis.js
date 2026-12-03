@@ -86,13 +86,13 @@ function sideCard(side, a) {
   const row = (name, p, cls) => h('div', { class: cls }, h('dt', {}, name), h('dd', { class: 'num' }, price(p, d)));
   const list = (items, cls) => items.length > 0 && h('ul', { class: cls }, items.map((x) => h('li', {}, x)));
   return h('article', { class: `side-card ${side} ${best ? 'best' : ''}` },
-    h('header', {}, h('h3', {}, side === 'buy' ? 'If you buy' : 'If you sell'), h('span', { class: 'badge' }, best ? 'Better choice' : action.better ? 'Weaker side' : action.against ? 'Mixed signals' : 'No clear winner')),
-    show(sideView(side, { action, today, market: today.symbol })),
+    h('header', {}, h('h3', {}, side === 'buy' ? 'If you buy' : 'If you sell'), h('span', { class: 'badge' }, best ? (a.times?.best ? 'Better choice' : 'Stronger, but wait') : action.better ? 'Weaker side' : action.against ? 'Mixed signals' : 'No clear winner')),
+    show(sideView(side, { action, today, times: a.times, market: today.symbol })),
     h('section', { class: `when ${when.ready ? 'ready' : ''}` }, h('h4', {}, 'When to enter'), h('b', {}, { true: 'The signal is there now' }[when.ready] ?? cap(when.state.toLowerCase())),
       h('ol', {}, when.steps.map(([text, done]) => h('li', { class: done ? 'done' : '' }, text, done && h('span', { class: 'sr' }, ' (done)'))))),
     plan.zone.kind === 'Untested area' && h('p', { class: 'hint' }, 'Price has not turned near here before, so this is the weakest kind of entry.'),
     h('dl', { class: 'orders' },
-      row(plan.order === 'market' ? `${side === 'buy' ? 'Buy' : 'Sell'} now, near` : `${side === 'buy' ? 'Buy' : 'Sell'} limit at`, plan.entry, ''), row('Stop loss (SL)', plan.stop, 'loss'),
+      row(when.ready ? `${side === 'buy' ? 'Buy' : 'Sell'} now, near` : plan.order === 'market' ? 'Entry would be near' : `${side === 'buy' ? 'Buy' : 'Sell'} limit at`, plan.entry, ''), row('Stop loss (SL)', plan.stop, 'loss'),
       plan.targets.map((t, i) => row(`Take profit ${i + 1} (TP${i + 1})`, t.price, 'gain'))),
     h('h4', {}, `Reasons to ${side}`), list(plan.good, 'for') || h('p', { class: 'hint' }, 'Price action gives no reason for this side right now.'),
     plan.bad.length > 0 && [h('h4', {}, 'Reasons against it'), list(plan.bad, 'against')],
@@ -117,9 +117,11 @@ function bothSides(a) {
   const { action, today } = a;
   const { buy, sell } = action.points;
   const name = { buy: 'Buying', sell: 'Selling' };
-  const say = action.better ? `${name[action.better]} is the better choice right now`
+  const agreed = Boolean(a.times?.best);
+  const say = action.better && !agreed ? `${name[action.better]} has more behind it, but wait`
+    : action.better ? `${name[action.better]} is the better choice right now`
     : action.against ? 'Mixed signals: waiting is better' : 'No clear winner: waiting is better';
-  const more = action.better ? `Price action gives buying ${buy} points and selling ${sell}. ${action[action.better].when.turned ? 'The entry signal is there now.' : 'Do not enter yet: wait for the steps under the picture.'}`
+  const more = action.better ? `Price action gives buying ${buy} points and selling ${sell}. ${!agreed ? 'The timeframes disagree, so it is safer to wait until they line up.' : action[action.better].when.turned ? 'The entry signal is there now.' : 'Do not enter yet: wait for the steps under the picture.'}`
     : action.against ? `The chart rules lean towards ${action.lean === 'buy' ? 'buying' : 'selling'} (${buy} points for buying, ${sell} for selling), but your screenshot reads the other way.`
       : `Price action gives buying ${buy} points and selling ${sell}. One side needs at least 3 more than the other to be called better.`;
   return [
@@ -252,7 +254,7 @@ export function showAnalysis(a, shots, { ask } = {}) {
     h('section', { class: `verdict ${a.bias}` },
       h('div', {}, h('span', { class: `badge ${a.bias}` }, cap(a.bias)), h('h2', { class: 'title' }, a.headline),
         h('p', {}, a.plain_words), h('p', { class: 'hint' }, a.structure)),
-      kv([['Market', a.instrument], ['Last price', a.last_price], ['Chart clarity', cap(a.confidence)], ['Timeframes', a.readings.map((r) => r.timeframe).join(', ')], ['Strategies that fit', fits.filter((c) => c.fit !== 'not_checked').length], a.action ? ['Better side', { buy: 'Buy', sell: 'Sell' }[a.action.better] ?? 'Wait'] : ['Trade ideas', a.setups.length || 'None']])),
+      kv([['Market', a.instrument], ['Last price', a.last_price], ['Chart clarity', cap(a.confidence)], ['Timeframes', a.readings.map((r) => r.timeframe).join(', ')], ['Strategies that fit', fits.filter((c) => c.fit !== 'not_checked').length], a.action ? ['Better side', (a.times?.best && { buy: 'Buy', sell: 'Sell' }[a.action.better]) || 'Wait'] : ['Trade ideas', a.setups.length || 'None']])),
     h('section', {},
       h('div', { class: 'split' }, h('h2', {}, a.action ? 'Buy or sell?' : a.watch ? 'No good trade right now' : 'Where a trade could go'), a.setups.some((s) => s.plan) && sizeInputs()),
       a.action ? bothSides(a) : a.setups.length ? [h('p', { class: 'wide-text' }, a.live ? `Drawn on live ${a.live.symbol} prices from ${a.live.source}. Your broker's prices can be slightly different, so check them before you place anything.${a.live.closed ? ' This market is closed now.' : ''}` : a.why), a.setups.map((s) => setupRow(s, a))]
