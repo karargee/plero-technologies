@@ -1,7 +1,8 @@
 // Turns the AI's ideas into something that can be placed: finds the market, gets its real prices,
 // checks each idea against them, and supplies the candles for the picture.
 import { orderFor, stateOf, tooFar, watchPlan } from '../../shared/trading/plan.js';
-import { bestTimeframe, readAction } from '../../shared/trading/action.js';
+import { bestTimeframe, findSwings, lastBreak, readAction } from '../../shared/trading/action.js';
+import { checkPosition, findTrades } from '../../shared/trading/models.js';
 import { atr, swingLevels } from '../../shared/trading/indicators.js';
 import { candles, markets } from './market.js';
 import { newsFor } from './fundamentals.js';
@@ -38,6 +39,13 @@ export function frameFor(printed, frames) {
   return frames.includes(use) ? use : frames.includes('1h') ? '1h' : frames.at(-1);
 }
 
+// Normal spreads, in price, for a standard account. Used to drop trades too small to be worth their cost.
+const spreads = {
+  'EUR/USD': 0.0001, 'GBP/USD': 0.00014, 'USD/JPY': 0.012, 'AUD/USD': 0.00012, 'USD/CAD': 0.00016, 'USD/CHF': 0.00015, 'NZD/USD': 0.00016, 'EUR/GBP': 0.00013,
+  'EUR/JPY': 0.018, 'GBP/JPY': 0.025, 'AUD/JPY': 0.018, 'Gold/USD': 0.35, 'Silver/USD': 0.03, 'BTC/USD': 25, 'ETH/USD': 2, 'US Tech 100': 1.5, 'US 500': 0.6, 'Wall Street 30': 3.5,
+  'Volatility 75 Index': 12, 'Volatility 100 Index': 0.3,
+};
+
 const larger = { '1m': '15m', '5m': '1h', '15m': '4h', '30m': '4h', '1h': '4h', '4h': '1D' };
 const SHOWN = 52;
 
@@ -48,7 +56,30 @@ async function scan(id, frames, digits) {
   await Promise.all(['15m', '1h', '4h', '1D'].filter((f) => frames.includes(f)).map(async (f) => {
     byFrame[f] = (await candles(id, f).catch(() => null))?.candles;
   }));
-  return bestTimeframe(byFrame, digits);
+  return { byFrame, times: bestTimeframe(byFrame, digits) };
+}
+
+// The candles and marks for each timeframe a trade is drawn on.
+function chartFor(id, frame, all, info) {
+  const off = Math.max(0, all.length - SHOWN);
+  const broke = lastBreak(all);
+  return {
+    ...pack(id, frame, { ...info, candles: all }),
+    turns: findSwings(all).filter((t) => t.i >= off).map((t) => ({ ...t, i: t.i - off })),
+    broke: broke && broke.at >= off ? { ...broke, at: broke.at - off, from: Math.max(0, broke.from - off) } : null,
+  };
+}
+
+// Moves a trade's line and zone onto the candles that are shown.
+function shift(t, length) {
+  const off = Math.max(0, length - SHOWN);
+  let { line } = t;
+  if (line) {
+    const [[a, va], [b, vb]] = line;
+    const at = (k) => (b === a ? vb : va + ((vb - va) * (k - a)) / (b - a));
+    line = b < off ? null : [[Math.max(a, off) - off, at(Math.max(a, off))], [b - off, vb]];
+  }
+  return { ...t, line, zone: t.zone && { ...t.zone, i: Math.max(0, t.zone.i - off) } };
 }
 
 // The buy and the sell, worked out by fixed rules from live prices (shared/trading/action.js).
@@ -80,6 +111,12 @@ async function bothSides(today, all, frames, analysis, strength) {
   };
 }
 
+// The best buy and the best sell always come first, then the next nearest ones that do not fight the trend.
+function pickTrades(all) {
+  const first = ['buy', 'sell'].map((s) => all.find((t) => t.side === s)).filter(Boolean);
+  return [...first, ...all.filter((t) => !first.includes(t) && t.trend >= 0 && !t.costly).slice(0, 6)];
+}
+
 const currenciesIn = (name) => {
   const pair = /^([A-Z]{3})\/([A-Z]{3})$/.exec(name);
   return pair ? [pair[1], pair[2]] : ['USD'];
@@ -92,6 +129,9 @@ export async function place(analysis, { market, images, news, strength }) {
   let why = null;
   let action = null;
   let times = null;
+  let trades = [];
+  let charts = {};
+  let mine = null;
   try {
     const { groups } = await markets();
     const found = market ? { id: market.symbol, frames: groups.find((g) => g.symbols.some((s) => s.id === market.symbol))?.frames ?? [] } : findMarket(groups, analysis.instrument);
@@ -105,11 +145,20 @@ export async function place(analysis, { market, images, news, strength }) {
       // An old screenshot, or a misread axis, must not be drawn over today's prices.
       const read = Number(String(analysis.last_price).replace(/[^\d.]/g, ''));
       const packed = pack(found.id, frame, data);
-      times = await scan(found.id, found.frames, data.digits);
+      const looked = await scan(found.id, found.frames, data.digits);
+      times = looked.times;
       // The pictures use the clearest timeframe. If none is clear, they stay on the one that was sent.
       const use = times.best && times.best !== frame ? await candles(found.id, times.best).catch(() => null) : null;
       today = use ? pack(found.id, times.best, use) : packed;
       action = await bothSides(today, (use ?? data).candles, found.frames, analysis, strength);
+      const searched = findTrades(looked.byFrame, data.digits, spreads[data.symbol]);
+      trades = searched.map((t) => shift(t, looked.byFrame[t.frame].length));
+      for (const f of new Set(trades.map((t) => t.frame))) charts[f] = chartFor(found.id, f, looked.byFrame[f], data);
+      const own = analysis.position;
+      // A misread number must not be judged as if it were a real trade.
+      if (own?.shown && own.entry > 0 && Math.abs(own.entry - last) < range * 40 && [own.stop, own.target].every((x) => !x || Math.abs(x - last) < range * 80)) {
+        mine = checkPosition(own, { last, range, frame, trend: searched.length ? searched[0].trend * (searched[0].side === 'buy' ? 1 : -1) : 0, trades: searched });
+      }
       if (!market && read && Math.abs(read - last) > Math.max(12 * range, last * 0.004)) why = `The screenshot shows ${analysis.last_price}, but the price now is ${last}. It may be an old screenshot.`;
       else live = packed;
     }
@@ -130,7 +179,7 @@ export async function place(analysis, { market, images, news, strength }) {
     // A buy stop sits above the price, so its stop loss may be above the price too.
     return [{ ...s, pro, order, state: order === 'stop' ? 'waiting' : stateOf(s.direction, s.plan, live.last) }];
   });
-  if (action) return { ...analysis, setups, live, why, watch: null, action, today, times };
+  if (action) return { ...analysis, setups, live, why, watch: null, action, today, times, charts, mine, trades: pickTrades(trades) };
   if (setups.some((s) => s.plan)) return { ...analysis, setups, live, why, watch: null };
 
   // Nothing to place now, so show what would start a trade instead.

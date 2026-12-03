@@ -15,12 +15,13 @@ import { findMarket, frameFor } from '../server/trading/place.js';
 import { sessions, spikeChance, spikeStats, strengthOf, usualMove } from '../shared/trading/numbers.js';
 import * as gemini from '../server/trading/gemini.js';
 import { bestTimeframe, findSwings, lastBreak, readAction, structureOf } from '../shared/trading/action.js';
+import { checkPosition, entriesAt, findTrades, flip, modelNames, prepare, records } from '../shared/trading/models.js';
 import { atr, bollinger, ema, macd, readings, rsi, swingLevels } from '../shared/trading/indicators.js';
 
 const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 const answer = {
   is_chart: true, instrument: 'BTCUSD', plain_words: 'p', together: 't', fundamentals: 'f', scenarios: [], lessons: [],
-  readings: [{ image: 1, timeframe: '1h', trend: 'down', says: 's' }], last_price: '100', bias: 'bearish', confidence: 'low',
+  readings: [{ image: 1, timeframe: '1h', trend: 'down', says: 's' }], last_price: '100', bias: 'bearish', position: { shown: false, direction: 'long', entry: 0, stop: 0, target: 0 }, confidence: 'low',
   headline: 'h', structure: 's', observations: [], levels: [], cannot_see: [],
   checks: [{ strategy_id: 'flag', fit: 'partial', reason: 'r' }],
   setups: [{ strategy_id: 'flag', image: 1, order: 'stop', mistake: 'm', rules_say: 'rs', direction: 'short', why: 'w', trigger: 't', entry: 100, stop: 110, targets: [70, 90, 105], invalidation: 'i' }],
@@ -464,4 +465,71 @@ test('the best timeframe must agree with the larger ones', () => {
   assert.equal(bestTimeframe({ '15m': down, '4h': up, '1D': up }).best, '4h');
   assert.equal(bestTimeframe({ '15m': up, '1h': up, '4h': down, '1D': up }).best, null);
   assert.equal(bestTimeframe({}).best, null);
+});
+
+// A repeatable random market, so every rule meets many different shapes.
+const market = (seed, n) => {
+  let s = seed;
+  const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  let price = 1000;
+  let drift = 0;
+  return Array.from({ length: n }, (_, i) => {
+    if (i % 40 === 0) drift = (rnd() - 0.5) * 1.6;
+    const open = price;
+    let high = open;
+    let low = open;
+    for (let k = 0; k < 8; k++) { price += drift / 8 + (rnd() - 0.5) * 2; high = Math.max(high, price); low = Math.min(low, price); }
+    return { time: i, open, high, low, close: price };
+  });
+};
+
+test('every entry method finds trades, and none of them can see the future', () => {
+  const seen = new Set();
+  for (const seed of [7, 99, 1234]) {
+    const c = market(seed, 900);
+    const whole = prepare(c);
+    for (let i = 100; i < 900; i++) {
+      const hits = entriesAt(whole, i);
+      if (!hits.length) continue;
+      hits.forEach((h) => { seen.add(h.model); assert.ok(h.stop < h.entry); });
+      // The same candles, with everything after them cut off, must give the same answer.
+      if (i % 5 === 0) assert.deepEqual(entriesAt(prepare(c.slice(0, i + 1)), i).map((h) => [h.model, h.stop]), hits.map((h) => [h.model, h.stop]));
+    }
+  }
+  assert.deepEqual([...seen].sort(), Object.keys(modelNames).sort());
+  assert.deepEqual(Object.keys(records).sort(), Object.keys(modelNames).sort());
+});
+
+test('the search gives valid trades for both sides, and an upside-down market gives the mirror', () => {
+  let count = 0;
+  for (const seed of [5, 42, 77, 301, 888]) {
+    const f = { '15m': market(seed, 300), '1h': market(seed + 1, 300), '4h': market(seed + 2, 300), '1D': market(seed + 3, 300) };
+    const trades = findTrades(f, 2);
+    count += trades.length;
+    for (const t of trades) {
+      const built = buildPlan(t.direction, t.entry, t.stop, t.targets.map((x) => x.price));
+      assert.equal(built?.targets.length, 2, t.id);
+      const last = f[t.frame].at(-1).close;
+      if (!t.ready) assert.ok((last - t.near) * (t.side === 'buy' ? 1 : -1) > -5, t.id);
+      assert.ok(t.maxSpread > 0);
+    }
+    const mirror = findTrades(Object.fromEntries(Object.entries(f).map(([k, c]) => [k, flip(c)])), 2);
+    assert.deepEqual(mirror.map((t) => [t.model, t.frame, t.side === 'buy' ? 'sell' : 'buy', -t.entry]).sort(), trades.map((t) => [t.model, t.frame, t.side, t.entry]).sort());
+  }
+  assert.ok(count > 10);
+  const f = { '15m': market(5, 300), '1h': market(6, 300), '4h': market(7, 300), '1D': market(8, 300) };
+  const dear = findTrades(f, 2, 1e6);
+  assert.ok(dear.length && dear.every((t) => t.costly));
+  assert.ok(findTrades(f, 2, 0).every((t) => !t.costly));
+  assert.deepEqual(findTrades({}, 2), []);
+});
+
+test("the visitor's own trade is checked against the same facts", () => {
+  const ctx = { last: 110, range: 4, frame: '1h', trend: 1, trades: [{ side: 'buy', near: 100.5, name: 'Breakout and retest', frame: '1h' }] };
+  const good = checkPosition({ direction: 'long', entry: 100, stop: 95, target: 112 }, ctx);
+  assert.ok(good.notes.every((n) => n.ok));
+  assert.deepEqual([good.now, good.inProfit, good.closer], [2, true, null]);
+  const bad = checkPosition({ direction: 'short', entry: 108, stop: 0, target: 0 }, ctx);
+  assert.ok(bad.notes.every((n) => !n.ok) && bad.now === null && !bad.inProfit);
+  assert.equal(checkPosition({ direction: 'long', entry: 106, stop: 104, target: 107 }, ctx).closer, 100.5);
 });

@@ -183,7 +183,8 @@ export function readAction({ candles: c, higher, higherFrame, digits, extra = []
 }
 
 const order = ['15m', '1h', '4h', '1D'];
-const finer = { '15m': '5m', '1h': '15m', '4h': '1h' };
+// Never below 15m: on 5 minute charts the spread made every method lose in our tests.
+const finer = { '15m': '15m', '1h': '15m', '4h': '1h' };
 
 /**
  * Reads each timeframe and picks the one with the clearest side that agrees with the larger ones.

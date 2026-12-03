@@ -22,6 +22,13 @@ export const Analysis = z.object({
   last_price: z.string().describe('Latest price as printed, otherwise "Not shown"'),
   bias: z.enum(['bullish', 'bearish', 'neutral']),
   confidence: z.enum(['low', 'medium', 'high']),
+  position: z.object({
+    shown: z.boolean().describe('True only if the screenshot shows the trader\'s own open or pending trade, such as entry, SL and TP lines or a position label'),
+    direction: z.enum(['long', 'short']),
+    entry: z.number().describe('0 if not shown'),
+    stop: z.number().describe('0 if not shown'),
+    target: z.number().describe('0 if not shown'),
+  }),
   headline: z.string().describe('The main conclusion in one plain sentence, under 16 words'),
   plain_words: z.string().describe('Three to five sentences telling a beginner what this trade is saying: who is in control, what just happened, and what to do about it now. Explain any trading term you use'),
   structure: z.string().describe('Two or three sentences for an experienced trader on trend, swings and where price is now'),
@@ -82,7 +89,7 @@ Work from what is visible in the image:
 - If the instrument or timeframe is not printed, use "Not shown" instead of guessing.
 - Do not use remembered prices or news about the instrument.
 
-When there are several screenshots they should show one market on different timeframes. Take the direction from the higher timeframes and the entry from the lower ones, and say so when they conflict. If they show different markets, say that in together and base the setups on the first one. If the screenshot shows a trade already open, say in plain_words how it stands, where its stop and target sit against the levels, and what would be a reason to leave.
+When there are several screenshots they should show one market on different timeframes. Take the direction from the higher timeframes and the entry from the lower ones, and say so when they conflict. If they show different markets, say that in together and base the setups on the first one. Look carefully for the trader's own trade: MetaTrader draws it as dashed lines labelled buy or sell with a lot size, SL and TP, and TradingView as a red and green box. Copy its exact prices into position. Do not treat ordinary drawn lines or the current price line as a trade. If the screenshot shows a trade already open, say in plain_words how it stands, where its stop and target sit against the levels, and what would be a reason to leave.
 
 Match the reading to the kind of market printed on the chart:
 - Forex: there is no central exchange, so any volume shown is one broker's tick count and is weak evidence. Give prices to the precision of the axis. Pullbacks and breakouts depend on the session, so say if the session matters.

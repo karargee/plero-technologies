@@ -62,40 +62,53 @@ export function watchView(watch, { market }) {
   };
 }
 
-/** What has to happen before this side may be entered, and what has happened already. */
-export function whenFor(side, { action, today, times }) {
-  const { zone, when } = action[side];
-  const p = (n) => price(n, digitsFor(today));
-  const buy = side === 'buy';
-  // "Now" is only said when the signal, the better side and the timeframes all agree.
-  const ready = when.turned && action.better === side && Boolean(times?.best);
+/** What has to happen before this trade may be entered, and what has happened already. */
+export function whenFor(t, a) {
+  const chart = a.charts[t.frame];
+  const p = (n) => price(n, digitsFor(chart));
+  const buy = t.side === 'buy';
+  const other = a.action.better && a.action.better !== t.side;
+  // "Now" is only said when there is a finished signal, with the bigger trend, and nothing points the other way.
+  const ready = t.ready && t.trend > 0 && !t.costly && !other && !a.action.against;
   return {
     ready,
-    state: ready ? 'SIGNAL IS THERE NOW' : when.turned ? (action.better === side ? 'SIGNAL, BUT TIMEFRAMES DISAGREE' : action.better ? 'SIGNAL, BUT WEAKER SIDE' : 'SIGNAL, BUT NO CLEAR SIDE') : when.touched ? 'ZONE REACHED, WAIT FOR CANDLE' : 'NOT YET, WAIT FOR PRICE',
-    steps: [
-      [`Price ${buy ? 'falls' : 'rises'} to ${p(zone.near)}`, when.touched],
-      [`A ${today.frame} candle closes back ${buy ? 'above' : 'below'} ${p(zone.near)}, ${buy ? 'green' : 'red'} and strong`, when.turned],
-      [`Then ${side}. Forget it if a candle closes ${buy ? 'below' : 'above'} ${p(zone.end)}`, false],
+    state: ready ? 'SIGNAL IS THERE NOW' : t.ready ? t.costly ? 'SIGNAL, BUT THE SPREAD COSTS TOO MUCH' : (t.trend > 0 ? 'SIGNAL, BUT WEAKER SIDE' : 'SIGNAL, BUT NOT WITH THE TREND') : 'NOT YET, WAIT FOR PRICE',
+    steps: t.ready ? [
+      [`${t.name} at ${p(t.near)}`, true],
+      [`A ${t.frame} candle closed ${buy ? 'up' : 'down'} from it, and strongly`, true],
+      [`${ready ? 'Enter' : 'Entry would be'} near ${p(t.entry)}. Out if it reaches ${p(t.stop)}`, false],
+    ] : [
+      [t.model === 'sweep' ? `Price ${buy ? 'dips under' : 'pokes above'} ${p(t.near)}` : `Price ${buy ? 'falls' : 'rises'} to ${p(t.near)}`, false],
+      [`A ${t.frame} candle closes back ${buy ? 'above' : 'below'} it, ${buy ? 'green' : 'red'} and strong`, false],
+      [`Then ${t.side}. Forget it if a candle closes ${buy ? 'below' : 'above'} ${p(t.cancel)}`, false],
     ],
   };
 }
 
-/** A marked-up chart for one side. Zones, swings and breaks are drawn where the rules found them. */
-export function sideView(side, { action, today, times, market }) {
-  const plan = action[side];
-  const when = whenFor(side, { action, today, times });
-  const order = when.ready ? ' now' : plan.order === 'limit' ? ' limit' : action.better && action.better !== side ? ': skip' : ': wait';
-  const way = side === 'buy' ? 'Buy' : 'Sell';
+/** The reasons for and against one trade: its own facts first, then the price action behind that side. */
+export function reasonsFor(t, a) {
+  const side = a.action[t.side];
+  const good = [`${t.name} on the ${t.frame} chart.`, ...(t.trend > 0 ? [`It goes with the ${t.bigger} trend.`] : []), ...side.good.filter((x) => !x.startsWith('There is an untouched'))];
+  const bad = [...(t.costly ? ['The stop is so close that the normal spread costs too much.'] : []), ...(t.trend < 0 ? [`It goes against the ${t.bigger} trend.`] : t.trend === 0 ? [`The ${t.bigger} trend is not clear.`] : []), ...side.bad.filter((x) => !x.startsWith('There is an untouched'))];
+  return { good: [...new Set(good)], bad: [...new Set(bad)] };
+}
+
+/** A marked-up chart for one trade. Zones, lines, swings and breaks are drawn where the rules found them. */
+export function sideView(t, a) {
+  const chart = a.charts[t.frame];
+  const when = whenFor(t, a);
+  const { good, bad } = reasonsFor(t, a);
+  const best = a.action.better === t.side;
+  const { points } = a.action;
   return {
-    made: Date.now(), market, sub: `${today.frame} chart, ${plan.zone.kind.toLowerCase()}`, digits: digitsFor(today), tone: side,
-    label: `${way}${order}`.toUpperCase(), bars: small(today, 70), marks: action.marks,
-    ribbon: action.better === side ? (times?.best ? 'BETTER CHOICE' : 'STRONGER SIDE, BUT WAIT') : action.better ? 'WEAKER SIDE' : action.against ? 'MIXED SIGNALS' : 'NO CLEAR WINNER', best: action.better === side,
-    when,
-    zones: [[plan.entry, plan.targets.at(-1).price, 1], [plan.entry, plan.stop, 0]],
-    path: [plan.entry, plan.targets[0].price, plan.targets[1].price],
-    levels: [['Entry', plan.entry, 'entry'], ['Stop loss (SL)', plan.stop, 'down'], ...plan.targets.map((x, i) => [`Take profit (TP${i + 1})`, x.price, 'up']), ...(plan.order === 'market' ? [] : [['Price now', today.last, 'now']])],
-    why: { points: `${action.points[side]} points for, ${action.points[side === 'buy' ? 'sell' : 'buy']} against`, good: plan.good.slice(0, 4), bad: plan.bad.slice(0, 2) },
-    foot: `TP1 wins ${plan.targets[0].r.toFixed(1)}, TP2 wins ${plan.targets[1].r.toFixed(1)}, for every 1 risked`,
+    made: Date.now(), market: chart.symbol, sub: `${t.frame} chart, ${t.name.toLowerCase()}`, digits: digitsFor(chart), tone: t.side,
+    label: (when.ready ? `${t.side} now` : `next ${t.side}`).toUpperCase(), bars: small(chart, 52),
+    marks: { turns: chart.turns, broke: chart.broke, line: t.line, zones: t.zone ? [{ ...t.zone, kind: t.side === 'buy' ? 'Demand' : 'Supply', buy: t.side === 'buy' }] : [] },
+    ribbon: best ? (when.ready || t.trend > 0 ? 'BETTER CHOICE' : 'STRONGER SIDE, BUT WAIT') : a.action.better ? 'WEAKER SIDE' : a.action.against ? 'MIXED SIGNALS' : 'NO CLEAR WINNER', best, when,
+    zones: [[t.entry, t.targets[1].price, 1], [t.entry, t.stop, 0]], path: [t.entry, t.targets[0].price, t.targets[1].price],
+    levels: [['Entry', t.entry, 'entry'], ['Stop loss (SL)', t.stop, 'down'], ...t.targets.map((x, i) => [`Take profit (TP${i + 1})`, x.price, 'up']), ...(t.ready ? [] : [['Price now', chart.last, 'now']])],
+    why: { points: `${points[t.side]} points for, ${points[t.side === 'buy' ? 'sell' : 'buy']} against`, good: good.slice(0, 4), bad: bad.slice(0, 2) },
+    foot: 'TP1 wins 1, TP2 wins 2, for every 1 risked',
   };
 }
 
@@ -206,6 +219,21 @@ function drawMarks(g, view, { box, y, step, t }, front) {
   if (!front) {
     g.restore();
     return;
+  }
+  if (view.marks.line) {
+    // The line this trade is built on, carried on to the last candle.
+    const [[ai, av], [bi, bv]] = view.marks.line;
+    const at = (k) => (bi === ai ? bv : av + ((bv - av) * (k - ai)) / (bi - ai));
+    const to = view.bars.length - 1;
+    g.strokeStyle = '#ffc66b';
+    g.lineWidth = 4;
+    g.shadowColor = '#ffc66b';
+    g.shadowBlur = 12;
+    g.beginPath();
+    g.moveTo(x(ai), y(av));
+    g.lineTo(x(to), y(at(to)));
+    g.stroke();
+    g.shadowBlur = 0;
   }
   g.setLineDash([3, 7]);
   g.strokeStyle = 'rgba(255,255,255,.4)';
