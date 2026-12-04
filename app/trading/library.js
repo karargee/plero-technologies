@@ -85,7 +85,6 @@ export function setupLibrary(strategies) {
     $('noMatch').hidden = any;
     $('marketNote').hidden = market !== 'synthetic';
   };
-  $('count').textContent = $('methods').textContent = strategies.length;
   $('library').append(...cards.map((c) => c.el));
   $('filters').append(...['All', ...new Set(strategies.map((s) => s.family))].map((f) => h('button', { type: 'button', onclick: () => { family = f; apply(); } }, f)));
   $('find').addEventListener('input', apply);

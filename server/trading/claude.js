@@ -39,7 +39,7 @@ export const Analysis = z.object({
     says: z.string().describe('Two or three plain sentences on what this timeframe shows and what it is useful for'),
   })).describe('One entry for every screenshot'),
   together: z.string().describe('With several timeframes: how they agree or conflict, and which one leads the decision. With one: which other timeframes to check for this trade, and what to look for on them'),
-  fundamentals: z.string().describe('For forex, gold, indices and crypto: two to four plain sentences on what the interest rates, inflation, currency strength and coming news given to you mean for this market, and whether they support the chart. For Deriv synthetic indices: one sentence saying that news and rates do not move them. If no fundamentals were given, say they were not available'),
+  fundamentals: z.string().describe('For forex, gold, indices and crypto: four to six plain sentences, as a professional analyst would brief a beginner: what interest rates, inflation, US yields, currency strength, big funds, market fear, the latest headlines and the coming news mean for this market, which of them matters most now, and whether they support the chart. Name the source of any headline you use. For Deriv synthetic indices: one sentence saying that news and rates do not move them. If no fundamentals were given, say they were not available'),
   scenarios: z.array(z.object({
     if_this: z.string().describe('Something price could do next, with a price'),
     then_that: z.string().describe('What it would mean and what a careful trader would do'),

@@ -1,5 +1,7 @@
 // The fundamentals page: what moves currencies and gold, and how Deriv synthetics really behave.
 import { $, root, host, h, svg, call, price, signed, tone, keep, remember } from './ui.js';
+import { fundamentalView, reportMarkets } from '../../shared/trading/view.js';
+import { fundamentalPanel } from './analysis.js';
 import { sessions, spikeChance, usualMove } from '../../shared/trading/numbers.js';
 
 const names = { USD: 'US dollar', EUR: 'Euro', GBP: 'British pound', JPY: 'Japanese yen', CHF: 'Swiss franc', AUD: 'Australian dollar', CAD: 'Canadian dollar', NZD: 'New Zealand dollar' };
@@ -80,18 +82,58 @@ function showPair() {
   gap !== null && force !== null && h('p', {}, gap === 0 || force === 0 ? 'Rates or recent strength are level, so they give no lead here.' : (gap > 0) === (force > 0) ? 'Rates and recent strength point the same way. Check the chart before you decide.' : 'Rates and recent strength point in opposite directions, so the picture is mixed.'));
 }
 
+function showReport() {
+  const view = fundamentalView($('f-market').value, data);
+  keep('report-market', $('f-market').value);
+  $('f-report').replaceChildren(view?.enough ? fundamentalPanel(view) : missing('Enough of the numbers for this market'));
+  $('f-report').querySelector('a')?.remove(); // it leads to this page
+}
+
+function showBig() {
+  const { yields: y, fear, month } = data;
+  const tile = (k, v, change, d, note) => h('div', {}, h('dt', {}, k), h('dd', {}, v), h('small', {}, `${change === 0 ? 'No change' : `${change > 0 ? 'Up' : 'Down'} ${Math.abs(change).toFixed(d)}`} in a week. ${note}`));
+  const usd = month?.find((s) => s.currency === 'USD')?.value;
+  const tiles = [
+    y?.two && tile('US 2 year rate', `${y.two.value.toFixed(2)}%`, y.two.change, 2, 'Follows what the Fed may do next.'),
+    y?.ten && tile('US 10 year rate', `${y.ten.value.toFixed(2)}%`, y.ten.change, 2, 'Moves the dollar and shares.'),
+    y?.real && tile('10 year after inflation', `${y.real.value.toFixed(2)}%`, y.real.change, 2, 'Gold usually moves the other way.'),
+    fear && tile('Market fear (VIX)', fear.value.toFixed(1), fear.change, 1, fear.value > 25 ? 'High: expect big moves.' : fear.value < 15 ? 'Calm.' : 'Normal.'),
+    usd !== undefined && h('div', {}, h('dt', {}, 'Dollar this month'), h('dd', { class: tone(usd) }, signed(usd, 1, '%')), h('small', {}, 'Against the average of eight currencies.')),
+  ].filter(Boolean);
+  $('f-big').replaceChildren(tiles.length ? h('dl', { class: 'tiles' }, tiles) : missing('These numbers'), h('p', { class: 'hint' }, 'From the US Treasury, Cboe and Deriv prices. The rates and the VIX are from the last finished trading day.'));
+}
+
+function showFunds() {
+  if (!data.positions) return $('f-funds').replaceChildren(missing('The weekly report'));
+  const list = Object.entries(data.positions.list).sort((a, b) => b[1] - a[1]);
+  const most = Math.max(...list.map(([, v]) => Math.abs(v)), 1);
+  $('f-funds').replaceChildren(h('div', { class: 'bars wide-names' }, list.map(([name, v], i) => h('div', { title: names[name] ?? name }, h('b', {}, name),
+    h('div', { class: 'track' }, h('i', { class: v >= 0 ? 'gain' : 'loss', style: `width:${(Math.abs(v) / most) * 50}%;animation-delay:${i * 60}ms` })), h('span', { class: `num ${tone(v)}` }, signed(v, 0, '%'))))),
+  h('p', { class: 'hint' }, `Green means big funds hold more buys than sells against the dollar. Counted on ${new Date(data.positions.date).toLocaleDateString([], { day: 'numeric', month: 'long' })} and published once a week by the US regulator, so it is always a few days old.`));
+}
+
+function showHeads() {
+  if (!data.headlines?.length) return $('f-heads').replaceChildren(missing('The headlines'));
+  $('f-heads').replaceChildren(h('ul', { class: 'heads' }, data.headlines.slice(0, 12).map((x) => h('li', {}, h('a', { href: /^https:/.test(x.link) ? x.link : undefined, target: '_blank', rel: 'noopener noreferrer' }, x.title), h('small', {}, `${x.source}, ${until(Date.now() - x.time)} ago`)))),
+    h('p', { class: 'hint' }, 'Headlines belong to their publishers. Open one to read it on their site.'));
+}
+
 async function load() {
   if (data && Date.now() - loadedAt < 300_000) return showSessions();
   try {
     data = await call('/api/trading/fundamentals');
     loadedAt = Date.now();
     showSessions();
+    showReport();
+    showBig();
+    showFunds();
+    showHeads();
     showNews();
     showStrength();
     showRates();
     showPair();
   } catch (err) {
-    for (const id of ['f-news', 'f-strength', 'f-rates', 'f-pair']) $(id).replaceChildren(h('p', { class: 'hint error' }, err.message));
+    for (const id of ['f-news', 'f-strength', 'f-rates', 'f-pair', 'f-report', 'f-big', 'f-funds', 'f-heads']) $(id).replaceChildren(h('p', { class: 'hint error' }, err.message));
   }
 }
 
@@ -188,6 +230,10 @@ export const openFundamentals = refresh;
 export function setupFundamentals() {
   const options = Object.keys(names).map((c) => h('option', { value: c }, `${c}, ${names[c]}`));
   for (const id of ['f-a', 'f-b', 'f-currency']) $(id).append(...options.map((o) => o.cloneNode(true)));
+  $('f-market').append(...reportMarkets.map((m) => h('option', {}, m)));
+  $('f-market').value = remember('report-market', 'Gold/USD');
+  if (!$('f-market').value) $('f-market').value = 'Gold/USD';
+  $('f-market').addEventListener('change', () => data && showReport());
   $('f-a').value = 'EUR';
   $('f-b').value = 'USD';
   $('s-vol').append(...vols.map(([v]) => h('option', {}, `Volatility ${v} Index`)));

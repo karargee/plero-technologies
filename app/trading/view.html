@@ -14,7 +14,7 @@
           <button class="btn main" id="go">Ask Plero to check it</button>
         </div>
       </form>
-      <p class="masters">Checked against <a href="/trading/strategies" data-go="strategies"><span id="methods"></span> professional methods</a>, <a href="/trading/fundamentals" data-go="fundamentals">today's news and interest rates</a>, and live prices.</p>
+      <p class="masters">Plero reads every timeframe, live prices and <a href="/trading/fundamentals" data-go="fundamentals">today's fundamentals</a>, then shows you the next buy and the next sell.</p>
       <div class="hint" id="privacy"></div>
     </div>
     <div id="result" aria-live="polite"></div>
@@ -67,7 +67,7 @@
       <ol id="proRules"></ol>
     </details>
     <p class="hint" id="marketNote" hidden></p>
-    <p class="hint">Every screenshot is checked against these <span id="count"></span> methods. Open one for its rules and where it fails.</p>
+    <p class="hint">Open one to see its rules and where it fails.</p>
     <div class="library" id="library"></div>
     <p id="noMatch" hidden>No strategy matches that search.</p>
   </section>
@@ -89,6 +89,10 @@
     <div id="f-forex" class="funda">
       <section class="panel next-news wide" id="f-next" aria-live="off"></section>
       <section class="panel wide"><h2>Which markets are open</h2><div id="f-sessions" class="sessions"></div><p class="hint">Forex and gold usually move most when London and New York are both open.</p></section>
+      <section class="panel wide"><h2>Market report</h2>
+        <label class="pick">Market <select id="f-market"></select></label>
+        <div id="f-report"><div class="wait"></div></div></section>
+      <section class="panel wide"><h2>The big picture</h2><div id="f-big"><div class="wait"></div></div></section>
       <section class="panel"><h2>Currency strength</h2><div id="f-strength"><div class="wait"></div></div></section>
       <section class="panel"><h2>Compare two currencies</h2>
         <div class="pairing"><select id="f-a" aria-label="First currency"></select><span>against</span><select id="f-b" aria-label="Second currency"></select></div>
@@ -97,6 +101,8 @@
         <div class="bar"><label class="pick">Show <select id="f-currency"><option value="">all currencies</option></select></label><label class="tick"><input type="checkbox" id="f-all"> Include smaller news</label></div>
         <div id="f-news" class="news"><div class="wait"></div></div>
         <p class="hint">Times are in your own time zone. Prices can jump past a stop loss when major news comes out. Calendar from Forex Factory.</p></section>
+      <section class="panel"><h2>What big funds hold</h2><div id="f-funds"><div class="wait"></div></div></section>
+      <section class="panel"><h2>Latest headlines</h2><div id="f-heads"><div class="wait"></div></div></section>
       <section class="panel wide"><h2>Interest rates and inflation</h2><div id="f-rates"><div class="wait"></div></div></section>
       <section class="panel wide gold"><h2>What moves gold</h2><ul>
         <li><b>US interest rates.</b> Gold pays no interest, so it often falls when US rates are expected to rise, and rises when they are expected to fall.</li>

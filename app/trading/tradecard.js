@@ -79,7 +79,7 @@ export function whenFor(t, a) {
       [`${ready ? 'Enter' : 'Entry would be'} near ${p(t.entry)}. Out if it reaches ${p(t.stop)}`, false],
     ] : [
       [t.model === 'sweep' ? `Price ${buy ? 'dips under' : 'pokes above'} ${p(t.near)}` : `Price ${buy ? 'falls' : 'rises'} to ${p(t.near)}`, false],
-      [`A ${t.frame} candle closes back ${buy ? 'above' : 'below'} it, ${buy ? 'green' : 'red'} and strong`, false],
+      [t.engulf ? `A ${t.frame} candle closes ${buy ? 'above the high' : 'below the low'} of the one before it` : `A ${t.frame} candle closes back ${buy ? 'above' : 'below'} it, ${buy ? 'green' : 'red'} and strong`, false],
       [`Then ${t.side}. Forget it if a candle closes ${buy ? 'below' : 'above'} ${p(t.cancel)}`, false],
     ],
   };
@@ -88,7 +88,7 @@ export function whenFor(t, a) {
 /** The reasons for and against one trade: its own facts first, then the price action behind that side. */
 export function reasonsFor(t, a) {
   const side = a.action[t.side];
-  const good = [`${t.name} on the ${t.frame} chart.`, ...(t.trend > 0 ? [`It goes with the ${t.bigger} trend.`] : []), ...side.good.filter((x) => !x.startsWith('There is an untouched'))];
+  const good = [`${t.name} on the ${t.frame} chart.`, ...(t.touches >= 3 ? [`Price has turned at this area ${t.touches} times before.`] : []), ...(t.agree >= 2 ? ['The larger timeframes agree.'] : []), ...(t.trend > 0 ? [`It goes with the ${t.bigger} trend.`] : []), ...side.good.filter((x) => !x.startsWith('There is an untouched'))];
   const bad = [...(t.costly ? ['The stop is so close that the normal spread costs too much.'] : []), ...(t.trend < 0 ? [`It goes against the ${t.bigger} trend.`] : t.trend === 0 ? [`The ${t.bigger} trend is not clear.`] : []), ...side.bad.filter((x) => !x.startsWith('There is an untouched'))];
   return { good: [...new Set(good)], bad: [...new Set(bad)] };
 }
@@ -101,7 +101,7 @@ export function sideView(t, a) {
   const best = a.action.better === t.side;
   const { points } = a.action;
   return {
-    made: Date.now(), market: chart.symbol, sub: `${t.frame} chart, ${t.name.toLowerCase()}`, digits: digitsFor(chart), tone: t.side,
+    made: Date.now(), market: chart.symbol, sub: `${t.frame} chart, ${t.name.toLowerCase()}, grade ${t.grade}`, digits: digitsFor(chart), tone: t.side,
     label: (when.ready ? `${t.side} now` : `next ${t.side}`).toUpperCase(), bars: small(chart, 52),
     marks: { turns: chart.turns, broke: chart.broke, line: t.line, zones: t.zone ? [{ ...t.zone, kind: t.side === 'buy' ? 'Demand' : 'Supply', buy: t.side === 'buy' }] : [] },
     ribbon: best ? (when.ready || t.trend > 0 ? 'BETTER CHOICE' : 'STRONGER SIDE, BUT WAIT') : a.action.better ? 'WEAKER SIDE' : a.action.against ? 'MIXED SIGNALS' : 'NO CLEAR WINNER', best, when,

@@ -14,7 +14,7 @@ export function showReading(shots) {
     h('div', { class: 'scan' }, h('img', { src: shots[0].url, alt: '' })),
     h('div', {}, pleroAtWork('Plero is on it'), h('h2', { class: 'title' }, 'Reading your chart'),
       h('p', {}, 'This usually takes about a minute, and up to four when it is busy. Keep this page open.'),
-      h('ul', {}, ['The trend and key prices', 'Every strategy in the library', 'News, interest rates and currency strength', 'Live prices for your market', 'Where a trade could go, if anywhere'].map((t, i) => h('li', { style: `animation-delay:${i * 0.5}s` }, t))))));
+      h('ul', {}, ['The trend and key prices', 'Every timeframe, from the week down to 15 minutes', 'Interest rates, big funds, market fear and the news', 'Your own trade, if one is open', 'Where the next buy and the next sell could be'].map((t, i) => h('li', { style: `animation-delay:${i * 0.5}s` }, t))))));
   $('verdict').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 }
 
@@ -77,7 +77,8 @@ export function showPictures(skip = 0) {
 
 /* ---------- Buy and sell, side by side ---------- */
 
-const tested = ([n, won, avg]) => `In our tests this method won ${won}% of ${n.toLocaleString('en-US')} trades and averaged ${avg > 0 ? '+' : avg < 0 ? '−' : ''}${Math.abs(avg).toFixed(2)} for every 1 risked.`;
+const grades = { A: 'the kind that did best in our tests', B: 'with the trend, but a weaker record', C: 'no edge in our tests, so be careful' };
+const tested = ([n, won, avg]) => `In our tests this kind of trade won ${won}% of ${n.toLocaleString('en-US')} trades and averaged ${avg > 0 ? '+' : avg < 0 ? '−' : ''}${Math.abs(avg).toFixed(2)} for every 1 risked.`;
 
 function tradeBody(t, a) {
   const d = digitsFor(a.charts[t.frame]);
@@ -86,6 +87,7 @@ function tradeBody(t, a) {
   const row = (name, p, cls) => h('div', { class: cls }, h('dt', {}, name), h('dd', { class: 'num' }, price(p, d)));
   const list = (items, cls) => h('ul', { class: cls }, items.map((x) => h('li', {}, x)));
   return [
+    h('p', { class: `grade g${t.grade}` }, h('b', {}, t.grade), h('span', {}, h('strong', {}, `Grade ${t.grade}`), `: ${grades[t.grade]}`)),
     h('section', { class: `when ${when.ready ? 'ready' : ''}` }, h('h4', {}, 'When to enter'), h('b', {}, when.ready ? 'The signal is there now' : cap(when.state.toLowerCase())),
       h('ol', {}, when.steps.map(([text, done]) => h('li', { class: done ? 'done' : '' }, text, done && h('span', { class: 'sr' }, ' (done)'))))),
     h('dl', { class: 'orders' }, row(when.ready ? `${cap(t.side)} now, near` : 'Entry would be near', t.entry, ''), row('Stop loss (SL)', t.stop, 'loss'), t.targets.map((x, i) => row(`Take profit ${i + 1} (TP${i + 1})`, x.price, 'gain'))),
@@ -116,7 +118,7 @@ function nearest(a) {
       const d = digitsFor(a.charts[t.frame]);
       const body = h('div', { class: 'side-card' });
       return h('details', { ontoggle: (e) => { if (e.target.open && !body.childElementCount) body.append(...[tradeCard(sideView(t, a)), tradeBody(t, a)].flat(3).filter(Boolean)); } },
-        h('summary', {}, h('span', { class: `badge ${t.direction}` }, cap(t.side)), h('b', {}, t.name), h('span', {}, t.frame), h('span', { class: 'num' }, t.ready ? 'Signal now' : `at ${price(t.entry, d)}`), h('small', {}, t.trend > 0 ? 'With the trend' : 'Trend not clear')), body);
+        h('summary', {}, h('span', { class: `badge ${t.direction}` }, cap(t.side)), h('b', {}, t.name), h('span', {}, t.frame), h('span', { class: 'num' }, t.ready ? 'Signal now' : `at ${price(t.entry, d)}`), h('small', {}, `Grade ${t.grade}`)), body);
     }));
 }
 
@@ -148,6 +150,20 @@ function timeframes(a) {
       h('span', {}, f.better === 'buy' ? 'Buyers' : f.better === 'sell' ? 'Sellers' : 'Unclear')))));
 }
 
+// What the real world says about this market, from the numbers.
+function fundamentalPanel(view, text) {
+  if (!view) return null;
+  const pull = { 1: 'for', '-1': 'against', 0: 'flat' };
+  return h('section', { class: 'fview' },
+    h('div', { class: 'split' }, h('h3', {}, view.lean === 'buy' ? 'The fundamentals lean towards buyers' : view.lean === 'sell' ? 'The fundamentals lean towards sellers' : 'The fundamentals are mixed')),
+    view.urgent && h('p', { class: 'late' }, 'Major news for this market is due within 4 hours. Price can jump past a stop loss, so it is safer to wait until after it.'),
+    h('ul', {}, view.lines.map((l) => h('li', { class: pull[l.way] }, h('span', { class: 'sr' }, { 1: 'Helps buyers: ', '-1': 'Helps sellers: ', 0: 'Neutral: ' }[l.way]), l.text))),
+    view.news.length > 0 && h('p', {}, h('b', {}, 'Major news in the next 24 hours: '), view.news.map((n) => `${n.currency} ${n.title} at ${new Date(n.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`).join('; '), '.'),
+    text && h('p', {}, text),
+    h('a', { class: 'btn', href: '/trading/fundamentals', 'data-go': 'fundamentals' }, 'See all the fundamentals'));
+}
+export { fundamentalPanel };
+
 function bothSides(a) {
   const { action, today } = a;
   const { buy, sell } = action.points;
@@ -165,6 +181,7 @@ function bothSides(a) {
     h('div', { class: `winner ${action.better ?? ''}` }, h('h3', {}, say), h('p', {}, more),
       h('div', { class: 'tug', role: 'img', 'aria-label': `${buy} points for buying, ${sell} for selling` }, h('i', { class: 'gain', style: `flex-grow:${buy || 0.15}` }), h('i', { class: 'loss', style: `flex-grow:${sell || 0.15}` })),
       h('div', { class: 'ends' }, h('span', {}, `Buy ${buy}`), h('span', {}, `Sell ${sell}`))),
+    fundamentalPanel(a.view, a.fundamentals),
     timeframes(a),
     a.why && h('p', { class: 'late' }, `${a.why} The pictures below use the prices now.`),
     h('p', { class: 'hint' }, `Drawn on live ${today.symbol} prices from ${today.source}. Your broker's prices can be slightly different, so check them first.${today.closed ? ' This market is closed now.' : ''}`),
@@ -176,12 +193,11 @@ function bothSides(a) {
         ['BOS', 'Break of structure: a candle closed past an old high or low, and the move carried on.'], ['CHoCH', 'Change of character: the break went against the last one, which can be the start of a turn.'],
         ['Demand, Supply', 'Where price left fast before. Buyers may be waiting at demand and sellers at supply.'], ['White arrow', 'The route price must take for the idea to work. It is not a forecast.'],
       ].map(([k, v]) => h('div', {}, h('dt', {}, k), h('dd', {}, v)))),
-      h('p', {}, 'Points come from fixed rules: 2 each for structure, the last break and the larger timeframe, and 1 each for the averages, momentum, place in the range, sweeps, fresh zones, currency strength and your screenshot. They are not a chance of winning.'),
-      h('p', {}, 'Plero looks for seven methods on the 15m, 1h and 4h charts: breakout and retest, trendline bounce, counter-trendline break, supply and demand zones, liquidity sweeps, pullbacks and range breakouts. It only counts finished candles.'),
-      h('p', {}, 'We tested all seven on 20 markets over the past year, with the spread paid. Fresh zones with the bigger trend did best: about 39% won, aiming for 2 to 1, where the spread was cheap. That was a small gain on average, but small enough to be luck, and on markets the rule had not been chosen from it came out about even. Every other method was about even or slightly losing. On 5 minute charts every method lost, because of the spread.'),
-      h('p', {}, 'So no zone is sure to hold. Use this to be patient, to enter at a planned price and to limit losses, not as a promise of profit.')),
+      h('p', {}, 'Points come from fixed rules about structure, trend, momentum, zones, the fundamentals and your screenshot. They are not a chance of winning. Only finished candles count.'),
+      h('p', {}, 'Grades come from tests on 20 markets over the past year, with the spread paid, aiming for 2 to 1. Grade A won about 39% of 418 trades and averaged +0.14 for every 1 risked. That is promising, but the sample is small enough that it could be luck. Other trades were about even or slightly losing, and everything on 5 minute charts lost.'),
+      h('p', {}, 'So no trade is sure. Use this to be patient, to enter at a planned price and to limit losses, not as a promise of profit.')),
     today.synthetic && h('p', { class: 'hint' }, /boom/i.test(today.symbol) ? 'Boom spikes upward without warning, and a spike can jump past the stop loss of a sell.' : /crash/i.test(today.symbol) ? 'Crash drops without warning, and a drop can jump past the stop loss of a buy.' : 'This index comes from a random number generator, so these marks have no proven edge on it.'),
-    a.setups.length > 0 && h('details', { class: 'other' }, h('summary', {}, `${a.setups.length === 1 ? 'One more idea' : `${a.setups.length} more ideas`} from the strategy library`), a.setups.map((s) => setupRow(s, a))),
+    a.setups.length > 0 && h('details', { class: 'other' }, h('summary', {}, `${a.setups.length === 1 ? 'One more idea' : `${a.setups.length} more ideas`}`), a.setups.map((s) => setupRow(s, a))),
   ];
 }
 
@@ -245,12 +261,6 @@ function sizeInputs() {
   return h('div', { class: 'size' }, field('Account', 'account'), field('Risk, %', 'risk', 100));
 }
 
-function checkRow(c) {
-  const label = { strong: 'Strong fit', partial: 'Partial fit', not_checked: 'Not checked' }[c.fit];
-  return h('div', {}, h('button', { class: 'link', type: 'button', onclick: () => openStrategy(c.strategy_id) }, strategyName(c.strategy_id)),
-    label && h('span', { class: `badge ${c.fit}` }, label), h('p', {}, c.reason));
-}
-
 /* ---------- Follow-up questions ---------- */
 
 function chat(ask) {
@@ -285,16 +295,13 @@ function chat(ask) {
 // shots are the pictures that were analysed, in order. ask sends a follow-up question.
 export function showAnalysis(a, shots, { ask } = {}) {
   if (!a.is_chart) return showMessage('This does not look like a price chart', a.structure || 'Try a clearer screenshot that includes the price axis.');
-  const order = { strong: 0, partial: 1, not_checked: 2 };
-  const fits = a.checks.filter((c) => c.fit !== 'none').sort((x, y) => order[x.fit] - order[y.fit]);
-  const rest = a.checks.filter((c) => c.fit === 'none');
   const trend = { up: ['bullish', 'Up'], down: ['bearish', 'Down'], sideways: ['', 'Sideways'], unclear: ['', 'Unclear'] };
   const many = shots.length > 1;
   box(
     h('section', { class: `verdict ${a.bias}` },
       h('div', {}, h('span', { class: `badge ${a.bias}` }, cap(a.bias)), h('h2', { class: 'title' }, a.headline),
         h('p', {}, a.plain_words), h('p', { class: 'hint' }, a.structure)),
-      kv([['Market', a.instrument], ['Last price', a.last_price], ['Chart clarity', cap(a.confidence)], ['Timeframes', a.readings.map((r) => r.timeframe).join(', ')], ['Strategies that fit', fits.filter((c) => c.fit !== 'not_checked').length], a.action ? ['Better side', (a.times?.best && { buy: 'Buy', sell: 'Sell' }[a.action.better]) || 'Wait'] : ['Trade ideas', a.setups.length || 'None']])),
+      kv([['Market', a.instrument], ['Last price', a.last_price], ['Chart clarity', cap(a.confidence)], ['Timeframes', a.readings.map((r) => r.timeframe).join(', ')], a.action ? ['Better side', (a.times?.best && { buy: 'Buy', sell: 'Sell' }[a.action.better]) || 'Wait'] : ['Trade ideas', a.setups.length || 'None']])),
     h('section', {},
       h('div', { class: 'split' }, h('h2', {}, a.action ? 'Buy or sell?' : a.watch ? 'No good trade right now' : 'Where a trade could go'), a.setups.some((s) => s.plan) && sizeInputs()),
       a.action ? bothSides(a) : a.setups.length ? [h('p', { class: 'wide-text' }, a.live ? `Drawn on live ${a.live.symbol} prices from ${a.live.source}. Your broker's prices can be slightly different, so check them before you place anything.${a.live.closed ? ' This market is closed now.' : ''}` : a.why), a.setups.map((s) => setupRow(s, a))]
@@ -304,7 +311,7 @@ export function showAnalysis(a, shots, { ask } = {}) {
       h('div', { class: 'times' }, a.readings.map((r, i) => h('article', {}, many && h('img', { src: shots[i].url, alt: '' }),
         h('header', {}, h('h3', {}, r.timeframe === 'Not shown' ? `Screenshot ${i + 1}` : r.timeframe), h('span', { class: `badge ${trend[r.trend][0]}` }, trend[r.trend][1])), h('p', {}, r.says)))),
       h('p', { class: 'wide-text' }, h('b', {}, many ? 'Together: ' : 'Other timeframes: '), a.together)),
-    a.fundamentals && h('section', { class: 'facts-band' }, h('h2', {}, a.live?.synthetic ? 'News and interest rates' : 'What the fundamentals say'), h('p', { class: 'wide-text' }, a.fundamentals), h('a', { class: 'btn', href: '/trading/fundamentals', 'data-go': 'fundamentals' }, 'Open the fundamentals')),
+    a.fundamentals && !a.view && h('section', { class: 'facts-band' }, h('h2', {}, a.live?.synthetic ? 'News and interest rates' : 'What the fundamentals say'), h('p', { class: 'wide-text' }, a.fundamentals), h('a', { class: 'btn', href: '/trading/fundamentals', 'data-go': 'fundamentals' }, 'Open the fundamentals')),
     a.scenarios.length > 0 && section('What could happen next', '', h('dl', { class: 'rows next' }, a.scenarios.map((s) => h('div', {}, h('dt', {}, s.if_this), h('dd', {}, s.then_that))))),
     a.lessons.length > 0 && section('Learn from this chart', '', h('div', { class: 'lessons' }, a.lessons.map((l) => h('article', {}, h('h3', {}, l.term), h('p', {}, l.meaning), h('p', { class: 'hint' }, h('b', {}, 'On your chart: '), l.on_chart))))),
     h('section', { class: 'two' },
@@ -314,9 +321,6 @@ export function showAnalysis(a, shots, { ask } = {}) {
       h('div', {}, h('h2', {}, 'Details on the chart'), h('dl', { class: 'rows' },
         a.observations.map((o) => h('div', {}, h('dt', {}, o.label), h('dd', {}, o.detail))),
         a.cannot_see.length > 0 && h('div', {}, h('dt', {}, 'Not visible'), h('dd', {}, a.cannot_see.join('; ')))))),
-    section(fits.length ? 'Methods that fit' : 'No method fits this chart', '',
-      h('div', { class: 'checks' }, fits.map(checkRow)),
-      rest.length > 0 && h('details', {}, h('summary', {}, `${rest.length} that do not fit, and why`), h('div', { class: 'checks' }, rest.map(checkRow)))),
     ask && chat(ask));
   showPictures(root.querySelectorAll('#verdict .place').length);
   arrive(root.querySelectorAll('#verdict > section:not(.verdict)'));

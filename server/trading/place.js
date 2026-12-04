@@ -2,6 +2,8 @@
 // checks each idea against them, and supplies the candles for the picture.
 import { orderFor, stateOf, tooFar, watchPlan } from '../../shared/trading/plan.js';
 import { bestTimeframe, findSwings, lastBreak, readAction } from '../../shared/trading/action.js';
+import { grader } from '../../shared/trading/grade.js';
+import { fundamentalView } from '../../shared/trading/view.js';
 import { checkPosition, findTrades } from '../../shared/trading/models.js';
 import { atr, swingLevels } from '../../shared/trading/indicators.js';
 import { candles, markets } from './market.js';
@@ -83,17 +85,15 @@ function shift(t, length) {
 }
 
 // The buy and the sell, worked out by fixed rules from live prices (shared/trading/action.js).
-async function bothSides(today, all, frames, analysis, strength) {
+async function bothSides(today, all, frames, analysis, view) {
   const higherFrame = frames.includes(larger[today.frame]) ? larger[today.frame] : null;
   const higher = higherFrame ? (await candles(today.id, higherFrame).catch(() => null))?.candles : null;
   const extra = [];
   const read = { bullish: 1, bearish: -1 }[analysis.bias] ?? 0;
   extra.push({ way: read, points: 1, buy: 'Your screenshot reads as bullish.', sell: 'Your screenshot reads as bearish.' });
-  const [a, b] = /^([A-Z]{3})\/([A-Z]{3})$/.exec(today.symbol)?.slice(1) ?? [];
-  const of = (c) => strength?.find((s) => s.currency === c)?.value;
-  if (of(a) !== undefined && of(b) !== undefined) {
-    const gap = of(a) - of(b);
-    extra.push({ way: gap > 0.15 ? 1 : gap < -0.15 ? -1 : 0, points: 1, buy: `${a} has been stronger than ${b} over the last 24 trading hours.`, sell: `${b} has been stronger than ${a} over the last 24 trading hours.` });
+  if (view?.lean) {
+    const why = view.lines.find((l) => l.way === (view.lean === 'buy' ? 1 : -1))?.text ?? '';
+    extra.push({ way: view.lean === 'buy' ? 1 : -1, points: 1, buy: `The fundamentals lean towards buyers. ${why}`, sell: `The fundamentals lean towards sellers. ${why}` });
   }
   const action = readAction({ candles: all, higher, higherFrame, digits: today.digits, extra });
   if (!action) return null;
@@ -122,7 +122,7 @@ const currenciesIn = (name) => {
   return pair ? [pair[1], pair[2]] : ['USD'];
 };
 
-export async function place(analysis, { market, images, news, strength }) {
+export async function place(analysis, { market, images, news, today: facts = {} }) {
   if (!analysis.is_chart) return analysis;
   let live = null;
   let today = null; // the market now, even if the screenshot is old
@@ -132,6 +132,7 @@ export async function place(analysis, { market, images, news, strength }) {
   let trades = [];
   let charts = {};
   let mine = null;
+  let view = null;
   try {
     const { groups } = await markets();
     const found = market ? { id: market.symbol, frames: groups.find((g) => g.symbols.some((s) => s.id === market.symbol))?.frames ?? [] } : findMarket(groups, analysis.instrument);
@@ -147,11 +148,12 @@ export async function place(analysis, { market, images, news, strength }) {
       const packed = pack(found.id, frame, data);
       const looked = await scan(found.id, found.frames, data.digits);
       times = looked.times;
+      view = fundamentalView(data.symbol, facts);
       // The pictures use the clearest timeframe. If none is clear, they stay on the one that was sent.
       const use = times.best && times.best !== frame ? await candles(found.id, times.best).catch(() => null) : null;
       today = use ? pack(found.id, times.best, use) : packed;
-      action = await bothSides(today, (use ?? data).candles, found.frames, analysis, strength);
-      const searched = findTrades(looked.byFrame, data.digits, spreads[data.symbol]);
+      action = await bothSides(today, (use ?? data).candles, found.frames, analysis, view);
+      const searched = findTrades(looked.byFrame, data.digits, spreads[data.symbol], grader(looked.byFrame, Boolean(data.synthetic)));
       trades = searched.map((t) => shift(t, looked.byFrame[t.frame].length));
       for (const f of new Set(trades.map((t) => t.frame))) charts[f] = chartFor(found.id, f, looked.byFrame[f], data);
       const own = analysis.position;
@@ -179,7 +181,7 @@ export async function place(analysis, { market, images, news, strength }) {
     // A buy stop sits above the price, so its stop loss may be above the price too.
     return [{ ...s, pro, order, state: order === 'stop' ? 'waiting' : stateOf(s.direction, s.plan, live.last) }];
   });
-  if (action) return { ...analysis, setups, live, why, watch: null, action, today, times, charts, mine, trades: pickTrades(trades) };
+  if (action) return { ...analysis, setups, live, why, watch: null, action, today, times, charts, mine, view, trades: pickTrades(trades) };
   if (setups.some((s) => s.plan)) return { ...analysis, setups, live, why, watch: null };
 
   // Nothing to place now, so show what would start a trade instead.

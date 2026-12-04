@@ -10,7 +10,10 @@ import { buildPlan, finishAnalysis, orderFor, stateOf, watchPlan } from '../shar
 import { newTrade, closeTrade, summary, toCsv, fromCsv, merge } from '../shared/trading/journal.js';
 import { fromDeriv, fromTwelveData, groupDeriv } from '../server/trading/market.js';
 import { candleTable } from '../server/trading/claude.js';
-import { brief, newsFor, readBis, readCalendar } from '../server/trading/fundamentals.js';
+import { grader } from '../shared/trading/grade.js';
+import { background, factorsAt, group } from '../shared/trading/factors.js';
+import { fundamentalView, reportMarkets } from '../shared/trading/view.js';
+import { brief, newsFor, readBis, readCalendar, readFeed, readPositions, readYields } from '../server/trading/fundamentals.js';
 import { findMarket, frameFor } from '../server/trading/place.js';
 import { sessions, spikeChance, spikeStats, strengthOf, usualMove } from '../shared/trading/numbers.js';
 import * as gemini from '../server/trading/gemini.js';
@@ -532,4 +535,58 @@ test("the visitor's own trade is checked against the same facts", () => {
   const bad = checkPosition({ direction: 'short', entry: 108, stop: 0, target: 0 }, ctx);
   assert.ok(bad.notes.every((n) => !n.ok) && bad.now === null && !bad.inProfit);
   assert.equal(checkPosition({ direction: 'long', entry: 106, stop: 104, target: 107 }, ctx).closer, 100.5);
+});
+
+test('yields, big funds and headlines are read from their sources', () => {
+  const y = readYields('Date,"2 Yr","10 Yr"\n12/03/2026,4.86,5.08\n12/02/2026,4.8,5.0\n12/01/2026,4.8,5.0\n11/30/2026,4.8,5.0\n11/27/2026,4.8,5.0\n11/25/2026,4.7,5.2\n', { two: '2 Yr', ten: '10 Yr', none: '9 Yr' });
+  assert.equal(y.two.value, 4.86);
+  assert.ok(Math.abs(y.two.change - 0.16) < 1e-9 && Math.abs(y.ten.change + 0.12) < 1e-9 && !y.none);
+  const money = '"EURO FX - CME",261124,2026-11-24,099741,CME ,00,099 , 1000, 1, 2, 3, 300, 100, 5, 50, 150, 6\n"OTHER",261124,2026-11-24,999999,CME ,00,0 , 10, 1, 2, 3, 3, 1, 5, 5, 1, 6\n';
+  const goods = '"GOLD - COMEX",261124,2026-11-24,088691,CMX ,01,088 , 1000, 1, 2, 3, 4, 5, 400, 100, 6\n';
+  assert.deepEqual(readPositions(money, goods), { list: { EUR: 10, Gold: 30 }, date: '2026-11-24' });
+  const feed = readFeed('X', '<rss><item><title><![CDATA[Gold &amp; the Fed&#39;s <b>plan</b>]]></title><link>https://a.test/1</link><pubDate>Thu, 03 Dec 2026 10:00:00 GMT</pubDate></item><item><title>Bad</title><link>javascript:alert(1)</link><pubDate>Thu, 03 Dec 2026 10:00:00 GMT</pubDate></item></rss>');
+  assert.deepEqual(feed, [{ source: 'X', title: "Gold & the Fed's plan", link: 'https://a.test/1', time: Date.UTC(2026, 11, 3, 10) }]);
+});
+
+test('the fundamental view leans the right way, and says nothing about synthetics', () => {
+  const now = Date.UTC(2026, 11, 4, 12);
+  const month = [{ currency: 'USD', value: 2 }, { currency: 'EUR', value: -1.5 }, { currency: 'JPY', value: 0 }];
+  const d = {
+    rates: { USD: { value: 4 }, EUR: { value: 2 } }, inflation: { USD: { value: 3 }, EUR: { value: 3 } }, month, strength: month, positions: { list: { EUR: -20, Gold: 30 } },
+    yields: { real: { value: 2.9, change: 0.2 }, ten: { value: 5, change: 0.3 } }, fear: { value: 18, change: 5 },
+    news: [{ time: now + 3_600_000, impact: 'High', currency: 'USD', title: 'Jobs' }],
+  };
+  const eur = fundamentalView('EUR/USD', d, now);
+  assert.equal(eur.lean, 'sell');
+  assert.ok(eur.urgent && eur.news.length === 1 && eur.lines.every((l) => l.way === -1));
+  assert.equal(fundamentalView('USD/EUR', d, now).lean, 'buy');
+  const gold = fundamentalView('Gold/USD', d, now);
+  assert.deepEqual(gold.lines.map((l) => l.way), [-1, -1, 1, 0]); // real rates up, dollar up, funds long, normal fear
+  assert.equal(fundamentalView('US Tech 100', d, now).lean, 'sell');
+  for (const m of reportMarkets) assert.ok(fundamentalView(m, d, now), m);
+  for (const m of ['Volatility 75 Index', 'Boom 1000 Index', 'Step Index 100', 'Jump 10 Index']) assert.equal(fundamentalView(m, d, now), null, m);
+  assert.equal(fundamentalView('EUR/USD', {}, now).enough, false);
+});
+
+test('grades follow the tested combinations and use finished days only', () => {
+  const days = walk(rising.concat(rising.map((v) => v + 30)), 5).map((x, i) => ({ ...x, time: i * 86_400_000 }));
+  const back = background(days);
+  assert.equal(back.day, 1);
+  assert.equal(background(flip(days)).day, -1);
+  assert.equal(group(days, (t) => Math.floor(t / 604_800_000)).at(-1).close, days.at(-1).close);
+  let found = 0;
+  for (const seed of [5, 42, 77, 301, 888, 1500, 2222]) {
+    const at = (c, ms) => c.map((x, i) => ({ ...x, time: i * ms }));
+    const f = { '15m': at(market(seed, 300), 9e5), '1h': at(market(seed + 1, 300), 36e5), '4h': at(market(seed + 2, 300), 144e5), '1D': at(market(seed + 3, 300), 864e5) };
+    const list = findTrades(f, 2, 0, grader(f));
+    for (const t of list) {
+      assert.ok('ABC'.includes(t.grade));
+      if (t.grade === 'A') { found += 1; assert.ok(t.record[0] < 400 && (t.trend > 0 || t.agree >= 2), t.id); }
+    }
+    // A different candle for today, which is still forming, must not change any grade.
+    const g = { ...f, '1D': [...f['1D'].slice(0, -1), { ...f['1D'].at(-1), close: 1, low: 1 }] };
+    if (f['1D'].length) assert.deepEqual(findTrades(f, 2, 0, grader(g)).map((t) => [t.id, t.grade]), list.map((t) => [t.id, t.grade]));
+  }
+  assert.ok(found > 0);
+  assert.equal(factorsAt(prepare(days), 100, null, { trend: 1 }).trend, true);
 });

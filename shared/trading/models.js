@@ -261,7 +261,7 @@ function trendOf(c) {
  * byFrame: candles for 15m, 1h, 4h and 1D. The last candle of each is still forming, so only the ones
  * before it can give a signal. spread: what the market normally costs to trade, if known.
  */
-export function findTrades(byFrame, digits, spread = 0) {
+export function findTrades(byFrame, digits, spread = 0, grade = () => ({ grade: 'C' })) {
   const tidy = (n) => (digits === undefined ? Number(n.toPrecision(7)) : Number(n.toFixed(digits)));
   const all = [];
   for (const frame of ['15m', '1h', '4h']) {
@@ -278,13 +278,15 @@ export function findTrades(byFrame, digits, spread = 0) {
         const real = (n) => tidy(n * sign);
         // Where the spread is over a tenth of the stop, every method lost money in our tests.
         const costly = spread > risk * 0.1;
+        const trend = way * sign;
+        const marked = grade({ ...t, ready, trend, frame }, { p, i, flipped: sign < 0 });
         all.push({
           id: `${frame}-${t.model}-${sign > 0 ? 'buy' : 'sell'}-${real(entry)}`, side: sign > 0 ? 'buy' : 'sell', direction: sign > 0 ? 'long' : 'short',
-          frame, bigger: bigger[frame], model: t.model, name: modelNames[t.model], ready, costly, trend: way * sign, away: ready ? 0 : t.away,
+          frame, bigger: bigger[frame], model: t.model, name: modelNames[t.model], ready, costly, trend, away: ready ? 0 : t.away,
           entry: real(entry), stop: real(t.stop), targets: [1, 2].map((r) => ({ r, price: real(entry + risk * r) })), maxSpread: tidy(risk * 0.1),
-          near: real(t.near ?? t.level), cancel: real(t.cancel ?? t.stop), record: records[t.model],
+          near: real(t.near ?? t.level), cancel: real(t.cancel ?? t.stop), record: records[t.model], ...marked,
           line: t.line?.map(([k, v]) => [k, v * sign]), zone: t.zone && { near: t.zone[0] * sign, end: t.zone[1] * sign, i: t.zone[2] },
-          score: (ready ? 40 : 0) + way * sign * 30 + quality[t.model] - (ready ? 0 : t.away * 4) - (costly ? 100 : 0),
+          score: (ready ? 40 : 0) + way * sign * 30 + quality[t.model] - (ready ? 0 : t.away * 4) - (costly ? 100 : 0) + ({ A: 60, B: 15 }[marked.grade] ?? 0),
         });
       };
       for (const e of entriesAt(p, i)) {
