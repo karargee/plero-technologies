@@ -7,7 +7,7 @@ import http from 'node:http';
 import { spawn } from 'node:child_process';
 import { strategies, strategyIds, marketNames, marketsFor } from '../shared/trading/strategies.js';
 import { buildPlan, finishAnalysis, orderFor, stateOf, watchPlan } from '../shared/trading/plan.js';
-import { newTrade, closeTrade, summary, toCsv, fromCsv, merge } from '../shared/trading/journal.js';
+import { newTrade, closeTrade, follow, insights, summary, toCsv, fromCsv, merge } from '../shared/trading/journal.js';
 import { fromDeriv, fromTwelveData, groupDeriv } from '../server/trading/market.js';
 import { candleTable } from '../server/trading/claude.js';
 import pastYears from '../shared/trading/history.js';
@@ -28,8 +28,7 @@ const answer = {
   is_chart: true, instrument: 'BTCUSD', plain_words: 'p', together: 't', fundamentals: 'f', scenarios: [], lessons: [],
   readings: [{ image: 1, timeframe: '1h', trend: 'down', says: 's' }], last_price: '100', bias: 'bearish', position: { shown: false, direction: 'long', entry: 0, stop: 0, target: 0 }, confidence: 'low',
   headline: 'h', structure: 's', observations: [], levels: [], cannot_see: [],
-  checks: [{ strategy_id: 'flag', fit: 'partial', reason: 'r' }],
-  setups: [{ strategy_id: 'flag', image: 1, order: 'stop', mistake: 'm', rules_say: 'rs', direction: 'short', why: 'w', trigger: 't', entry: 100, stop: 110, targets: [70, 90, 105], invalidation: 'i' }],
+  setups: [{ strategy_id: 'flag', fit: 'partial', image: 1, order: 'stop', mistake: 'm', rules_say: 'rs', direction: 'short', why: 'w', trigger: 't', entry: 100, stop: 110, targets: [70, 90, 105], invalidation: 'i' }],
 };
 
 let claude, supabase, site, base, reply;
@@ -62,7 +61,7 @@ before(async () => {
   site = spawn(process.execPath, ['.output/server/index.mjs'], {
     stdio: ['ignore', 'ignore', 'ignore'],
     env: {
-      ...process.env, PORT: String(port), HOST: '127.0.0.1', TWELVEDATA_API_KEY: '', GEMINI_API_KEY: '', TRADING_OFFLINE: '1',
+      ...process.env, PORT: String(port), HOST: '127.0.0.1', TWELVEDATA_API_KEY: '', GEMINI_API_KEY: '', TRADING_OFFLINE: '1', GEMINI_PAUSE_MS: '50',
       ANTHROPIC_API_KEY: 'test', ANTHROPIC_BASE_URL: `http://127.0.0.1:${await listen(claude)}`,
       NUXT_PUBLIC_SUPABASE_URL: `http://127.0.0.1:${await listen(supabase)}`, NUXT_SUPABASE_SERVICE_KEY: 'sb_secret_test',
     },
@@ -93,12 +92,6 @@ test('risk and reward are computed, and impossible plans are rejected', () => {
   assert.equal(buildPlan('long', 0, 0, []), null);
 });
 
-test('strategies the model skipped are marked, not hidden', () => {
-  const { checks } = finishAnalysis(answer, 1);
-  assert.equal(checks.length, strategies.length);
-  assert.equal(checks.filter((c) => c.fit === 'not_checked').length, strategies.length - 1);
-});
-
 test('trades are added and finished once', () => {
   assert.throws(() => newTrade({ market: ' ', side: 'long' }), /what you traded/);
   assert.throws(() => newTrade({ market: 'X', side: 'long', outcome: 'won', amount: '' }), /how much you won/);
@@ -114,7 +107,7 @@ test('trades are added and finished once', () => {
 
 test('a saved copy loads back exactly, and loading twice adds nothing', () => {
   const all = [
-    newTrade({ market: 'Gold', side: 'long', outcome: 'lost', amount: 3, currency: '₦', note: '=SUM(A1), "quoted"\nnext line', entry: 1.5, stop: 1, target: 3, units: 2 }),
+    newTrade({ market: 'Gold', side: 'long', outcome: 'lost', amount: 3, currency: '₦', note: '=SUM(A1), "quoted"\nnext line', entry: 1.5, stop: 1, target: 3, units: 2, symbol: 'deriv:frxXAUUSD', method: 'Trendline bounce', frame: '1h', grade: 'A' }),
     newTrade({ market: '+EUR', side: 'short', outcome: 'open', note: "'-x" }),
   ];
   const csv = toCsv(all);
@@ -307,6 +300,9 @@ test('Gemini: a busy or muddled model is skipped', async () => {
     assert.equal(asked[0].body.store, false);
     assert.equal(out.headline, 'a, b');
     assert.deepEqual(out.setups[0].plan.targets, [{ price: 90, r: 1 }, { price: 70, r: 3 }]);
+    replies = [done(JSON.stringify({ is_chart: true, instrument: 'EURUSD', last_price: '1.08', bias: 'bearish', timeframe: 'H1', position: { shown: false, direction: 'long', entry: 0, stop: 0, target: 0 } }))];
+    assert.equal((await gemini.glance({ images })).instrument, 'EURUSD');
+    assert.match(asked.at(-1).body.model, /lite/);
     replies = [[429, {}], [503, {}], [429, {}], [429, {}], done('Second time lucky')];
     assert.equal((await gemini.research('Turtles')).text, 'Second time lucky');
     replies = Array(4).fill([429, {}]);
@@ -644,4 +640,66 @@ test('the bot tester gives the results the arithmetic says it must', () => {
   const safe = testBot({ ...base, stopLoss: 5 }, 500, dice(7));
   assert.ok(safe.worst >= 994 && safe.stopped > 50);
   assert.ok(testBot({ ...base, chance: 60 }, 500, dice(8)).ahead > 95);
+});
+
+test('when one model is slow, the next is asked too and the first answer wins', async () => {
+  const asked = [];
+  const slow = http.createServer(async (req, res) => {
+    const { model } = await read(req);
+    asked.push(model);
+    const wait = asked.length === 1 ? 30_000 : 50;
+    const t = setTimeout(() => res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ status: 'completed', steps: [{ type: 'model_output', content: [{ type: 'text', text: `from ${model}` }] }] })), wait);
+    res.on('close', () => clearTimeout(t));
+  });
+  const before = process.env.GEMINI_BASE_URL;
+  process.env.GEMINI_BASE_URL = `http://127.0.0.1:${await listen(slow)}`;
+  process.env.GEMINI_API_KEY = 'g';
+  const began = Date.now();
+  try {
+    const text = await gemini.askAbout({ images: [], analysis: '{}', history: [], question: 'Q' });
+    assert.equal(asked.length, 2);
+    assert.equal(text, `from ${asked[1]}`);
+    assert.ok(Date.now() - began < 15_000);
+  } finally {
+    process.env.GEMINI_BASE_URL = before ?? '';
+    slow.close();
+    slow.closeAllConnections();
+  }
+});
+
+test('the first look and the scan answer clearly when live prices are missing', async () => {
+  reply = msg([{ type: 'text', text: JSON.stringify({ is_chart: true, instrument: 'EURUSD', last_price: '1.08', bias: 'bearish', timeframe: 'H1', position: { shown: false, direction: 'long', entry: 0, stop: 0, target: 0 } }) }]);
+  const q = await (await send('/api/trading/quick', { images: [shot()] })).json();
+  assert.equal(q.instrument, 'EURUSD');
+  assert.match(q.why, /did not load/);
+  assert.equal((await send('/api/trading/quick', {})).status, 400);
+  assert.equal((await fetch(`${base}/api/trading/scan?symbol=nope`)).status, 404);
+});
+
+test('an open trade is followed on real candles', () => {
+  const start = Date.UTC(2026, 11, 1, 10);
+  const trade = { ...newTrade({ market: 'Gold', side: 'long', outcome: 'open', entry: 100, stop: 95, target: 110 }), date: new Date(start).toISOString() };
+  const bars = (list) => [[99, 99, 99, 99], ...list].map(([open, high, low, close], i) => ({ time: start + (i - 1) * 3_600_000, open, high, low, close }));
+  const go = (list, t = trade) => follow(t, bars(list), 3_600_000);
+  assert.equal(go([[103, 104, 102, 103]]).state, 'waiting');
+  assert.deepEqual([go([[101, 102, 99, 101], [101, 106, 100, 105]]).state, go([[101, 102, 99, 101], [101, 106, 100, 105]]).r], ['running', 1]);
+  assert.deepEqual([go([[101, 102, 99, 101], [101, 111, 100, 110]]).state, go([[101, 102, 99, 101], [101, 111, 100, 110]]).r], ['won', 2]);
+  assert.equal(go([[101, 102, 99, 101], [101, 112, 94, 110]]).state, 'lost'); // both in one candle: the stop counts
+  assert.equal(go([[101, 111, 99, 101]]).state, 'running'); // the high may have come before the entry
+  const short = { ...trade, side: 'short', entry: 100, stop: 105, target: 90 };
+  assert.equal(go([[99, 101, 98, 99], [99, 99, 89, 90]], short).state, 'won');
+  assert.equal(follow(trade, bars([]).map((b) => ({ ...b, time: b.time + 9e7 })), 3_600_000), null);
+  assert.equal(follow({ ...trade, stop: null }, bars([]), 3_600_000), null);
+});
+
+test('the journal works out what the trader needs to know', () => {
+  assert.equal(insights([]), null);
+  const t = (money, currency = '$', more = {}) => ({ ...newTrade({ market: 'Gold', side: 'long', outcome: money > 0 ? 'won' : 'lost', amount: Math.abs(money), currency, ...more }) });
+  const list = [t(20), t(-10), t(-10, '$', { market: 'EUR/USD', method: 'Trendline bounce' }), t(5000, '₦')].map((x, i) => ({ ...x, closed: new Date(Date.UTC(2026, 11, 1 + i, 12)).toISOString() }));
+  const a = insights(list);
+  assert.deepEqual([a.currency, a.n, a.total, a.win, a.loss, a.streak], ['$', 3, 0, 20, 10, -2]);
+  assert.ok(Math.abs(a.need - 33.333) < 0.01 && Math.abs(a.rate - 33.333) < 0.01);
+  assert.deepEqual(a.markets.map((m) => [m.name, m.n, m.total]), [['Gold', 2, 10], ['EUR/USD', 1, -10]]);
+  assert.deepEqual(a.methods.map((m) => m.name), ['My own idea', 'Trendline bounce']);
+  assert.equal(a.days.size, 3);
 });

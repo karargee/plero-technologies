@@ -5,6 +5,7 @@ import * as gemini from './gemini.js';
 export const provider = () => (claude.hasKey() ? 'claude' : gemini.hasGemini() ? 'gemini' : null);
 const ai = () => (provider() === 'claude' ? claude : gemini);
 
+export const glance = (request) => ai().glance(request);
 export const analyseChart = (request) => ai().analyseChart(request);
 export const askAbout = (request) => ai().askAbout(request);
 export const research = (question, facts) => ai().research(question, facts);

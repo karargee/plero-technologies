@@ -187,8 +187,19 @@ export function brief({ news, rates, inflation: cpi, strength: strong, month: mo
   return lines.length ? `Today's fundamentals, as of ${new Date(now).toISOString().slice(0, 16)} UTC:\n${lines.join('\n')}` : '';
 }
 
-// Waits a little for the facts, but never holds up an answer for them.
-export const facts = () => Promise.race([overview(), new Promise((ok) => setTimeout(ok, 12_000, {}))]);
+/**
+ * The facts for an answer, waiting at most `wait` milliseconds. On the live site the copy the host already
+ * holds for the Fundamentals page is used first, because a fresh server would have to collect everything again.
+ */
+export function facts(origin, wait = 12_000) {
+  const held = async () => {
+    if (!process.env.VERCEL || !origin) return overview();
+    const res = await fetch(`${origin}/api/trading/fundamentals`, { signal: AbortSignal.timeout(wait) });
+    const data = res.ok ? await res.json() : null;
+    return data?.rates ? data : overview();
+  };
+  return Promise.race([held().catch(() => ({})), new Promise((ok) => setTimeout(ok, wait, {}))]);
+}
 
 export const newsFor = (news, currencies, hours, now = Date.now()) => (news ?? []).filter((e) => e.impact === 'High' && e.time > now && e.time < now + hours * 3_600_000 && (currencies.includes(e.currency) || e.currency === 'All'));
 

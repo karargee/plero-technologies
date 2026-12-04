@@ -15,5 +15,6 @@ export const route = (run) => defineEventHandler(async (event) => {
   }
 });
 
-/** Lets the host answer repeat requests for the same prices without calling the provider again. */
-export const share = (event, seconds) => setResponseHeader(event, 'Cache-Control', `public, max-age=0, s-maxage=${seconds}`);
+/** Lets the host answer repeat requests for the same prices without calling the provider again.
+ * For `stale` seconds after that it answers with the old copy at once and fetches a new one behind it. */
+export const share = (event, seconds, stale = 0) => setResponseHeader(event, 'Cache-Control', `public, max-age=0, s-maxage=${seconds}${stale ? `, stale-while-revalidate=${stale}` : ''}`);

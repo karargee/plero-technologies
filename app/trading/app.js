@@ -5,7 +5,7 @@ import { chartView, studies } from './chart.js';
 import { readings } from '../../shared/trading/indicators.js';
 import { setupLibrary } from './library.js';
 import { researchReady, setupResearch } from './research.js';
-import { setupJournal, planTrade } from './journal.js';
+import { followTrades, setupJournal, planTrade } from './journal.js';
 import { strategies } from '../../shared/trading/strategies.js';
 import { openFundamentals, setupFundamentals } from './fundamentals.js';
 import { openWinRates } from './winrates.js';
@@ -38,6 +38,7 @@ export function showPage(page) {
   startLive();
   openFundamentals();
   openWinRates();
+  followTrades();
 }
 // Links between the tools change page without reloading.
 root.addEventListener('click', (e) => {

@@ -1,7 +1,7 @@
 // The same three jobs as claude.js, done by Google Gemini, which has a free plan.
 // https://ai.google.dev/gemini-api/docs (Interactions API)
 import { z } from 'zod';
-import { Analysis, ANALYST, DERIV_FACTS, TEACHER, candleTable } from './claude.js';
+import { Analysis, ANALYST, DERIV_FACTS, GLANCE, Glance, TEACHER, candleTable } from './claude.js';
 import { finishAnalysis } from '../../shared/trading/plan.js';
 import { UserError } from '../../shared/trading/errors.js';
 
@@ -21,57 +21,93 @@ export const closedIn = (country) => CLOSED.has(String(country ?? '').toUpperCas
 
 const tidy = (text) => text.replace(/\s*—\s*/g, ', ');
 
-// read turns the reply into the answer, or returns null if it is unusable and the next model should try.
-// each is how long one model may take. One that is slower than that is overloaded.
-async function generate({ system, input, config, format, read, each }) {
-  const end = Date.now() + TOTAL;
-  let declined = false;
-  // Busy models go to the back of the queue. Ones that cannot help today are dropped.
-  const queue = MODELS.map((model) => ({ model, tries: 0 }));
-  while (queue.length) {
-    const next = queue.shift();
-    const { model } = next;
-    if (next.tries) await new Promise((ok) => setTimeout(ok, PAUSE));
-    const left = end - Date.now();
-    if (left < 10_000) break;
-    let again = true;
-    const started = Date.now();
-    let problem;
-    try {
-      const res = await fetch(URL(), {
-        method: 'POST',
-        headers: { 'x-goog-api-key': process.env.GEMINI_API_KEY, 'Content-Type': 'application/json', 'Api-Revision': '2026-05-20' },
-        body: JSON.stringify({ model, store: false, system_instruction: system, input, generation_config: config, ...(format && { response_format: format }) }),
-        signal: AbortSignal.timeout(Math.min(each, left)),
-      });
-      const raw = await res.text();
-      if (res.ok) {
-        const body = JSON.parse(raw);
-        const text = (body.steps ?? []).filter((s) => s.type === 'model_output').flatMap((s) => s.content ?? []).filter((c) => c.type === 'text').map((c) => c.text).join('').trim();
-        const answer = body.status === 'completed' && text ? read(tidy(text)) : null;
-        if (answer) return answer;
-        problem = `unusable reply, status ${body.status}`;
-        declined ||= body.status === 'failed';
-        again = next.tries < 1;
-      } else {
-        problem = `${res.status} ${raw.replace(/\s+/g, ' ').slice(0, 300)}`;
-        again = res.status >= 500;
-        // A bad key fails the same way on every model.
-        if (res.status === 401 || res.status === 403 || /API_KEY_INVALID|API key/i.test(raw)) {
-          console.error('[trading] Gemini key problem:', problem);
-          throw new UserError('This tool is not set up correctly. Please tell us on WhatsApp.', 502);
-        }
-      }
-    } catch (err) {
-      if (err instanceof UserError) throw err;
-      problem = err.name === 'TimeoutError' ? 'took too long' : String(err);
+// One try with one model. Gives { answer }, or { problem, again } when the next one should be tried.
+async function attempt(model, { system, input, config, format, read }, signal) {
+  try {
+    const res = await fetch(URL(), {
+      method: 'POST',
+      headers: { 'x-goog-api-key': process.env.GEMINI_API_KEY, 'Content-Type': 'application/json', 'Api-Revision': '2026-05-20' },
+      body: JSON.stringify({ model, store: false, system_instruction: system, input, generation_config: config, ...(format && { response_format: format }) }),
+      signal,
+    });
+    const raw = await res.text();
+    if (res.ok) {
+      const body = JSON.parse(raw);
+      const text = (body.steps ?? []).filter((s) => s.type === 'model_output').flatMap((s) => s.content ?? []).filter((c) => c.type === 'text').map((c) => c.text).join('').trim();
+      const answer = body.status === 'completed' && text ? read(tidy(text)) : null;
+      return answer ? { answer } : { problem: `unusable reply, status ${body.status}`, declined: body.status === 'failed', again: 'once' };
     }
-    console.warn(`[trading] ${model} after ${Date.now() - started} ms: ${problem}`);
-    if (again && ++next.tries < 8) queue.push(next);
+    const problem = `${res.status} ${raw.replace(/\s+/g, ' ').slice(0, 300)}`;
+    // A bad key fails the same way on every model.
+    return { problem, badKey: res.status === 401 || res.status === 403 || /API_KEY_INVALID|API key/i.test(raw), again: res.status >= 500 };
+  } catch (err) {
+    return { problem: err.name === 'TimeoutError' ? 'took too long' : String(err), again: true };
   }
-  throw declined
-    ? new UserError('Plero could not answer that one. Try a different screenshot or question.', 422)
-    : new UserError('Plero is very busy right now. Please try again in a few minutes.', 503);
+}
+
+/**
+ * Asks the models in order until one gives a usable answer. If the first has said nothing after `hedge`
+ * milliseconds, the next is asked as well, and whichever answers first is used.
+ * read turns the reply into the answer, or returns null if it is unusable. each is how long one model may take.
+ */
+function generate({ models = MODELS, total = TOTAL, hedge = 14_000, each, ...request }) {
+  const end = Date.now() + total;
+  const queue = models.map((model) => ({ model, tries: 0 }));
+  return new Promise((ok, no) => {
+    const stop = new AbortController();
+    let running = 0;
+    let waiting = 0; // ones pausing before another try
+    let declined = false;
+    let finished = false;
+    let timer;
+    const finish = (act, value) => {
+      if (finished) return;
+      finished = true;
+      clearTimeout(timer);
+      stop.abort();
+      act(value);
+    };
+    const giveUp = () => finish(no, declined ? new UserError('Plero could not answer that one. Try a different screenshot or question.', 422) : new UserError('Plero is very busy right now. Please try again in a few minutes.', 503));
+    const launch = () => {
+      if (finished || running >= 2) return;
+      const next = queue.shift();
+      if (!next || end - Date.now() < Math.min(10_000, total / 4)) {
+        if (!running && !waiting) giveUp();
+        return;
+      }
+      clearTimeout(timer);
+      const start = () => {
+        if (finished) return;
+        running += 1;
+        timer = setTimeout(launch, hedge);
+        const began = Date.now();
+        attempt(next.model, request, AbortSignal.any([stop.signal, AbortSignal.timeout(Math.max(1, Math.min(each, end - began)))])).then((r) => {
+          running -= 1;
+          if (finished) return;
+          if (r.answer) {
+            finish(ok, r.answer);
+            return;
+          }
+          console.warn(`[trading] ${next.model} after ${Date.now() - began} ms: ${r.problem}`);
+          if (r.badKey) {
+            finish(no, new UserError('This tool is not set up correctly. Please tell us on WhatsApp.', 502));
+            return;
+          }
+          declined ||= Boolean(r.declined);
+          next.tries += 1;
+          // Busy models go to the back of the queue. Ones that cannot help today are dropped.
+          if (r.again === 'once' ? next.tries < 2 : r.again && next.tries < 8) queue.push(next);
+          launch();
+        });
+      };
+      if (!next.tries) start();
+      else {
+        waiting += 1;
+        setTimeout(() => { waiting -= 1; start(); }, PAUSE);
+      }
+    };
+    launch();
+  });
 }
 
 const pictures = (images) => images.flatMap((m, i) => [
@@ -79,11 +115,27 @@ const pictures = (images) => images.flatMap((m, i) => [
   { type: 'image', mime_type: m.mediaType, data: m.data },
 ]);
 
-const schema = (() => {
-  const s = z.toJSONSchema(Analysis);
+const jsonSchema = (shape) => {
+  const s = z.toJSONSchema(shape);
   delete s.$schema;
   return JSON.parse(JSON.stringify(s, (k, v) => (Math.abs(v) === Number.MAX_SAFE_INTEGER ? undefined : v)));
-})();
+};
+const schema = jsonSchema(Analysis);
+const glanceSchema = jsonSchema(Glance);
+const parsed = (shape) => (text) => {
+  try {
+    return shape.safeParse(JSON.parse(text)).data ?? null;
+  } catch {
+    return null;
+  }
+};
+
+// The small, quick models, for reading only the market, the timeframe and the trader's own trade.
+const QUICK = (process.env.GEMINI_QUICK_MODELS || 'gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-3.6-flash').split(',').map((m) => m.trim());
+export const glance = ({ images }) => generate({
+  models: QUICK, total: 40_000, hedge: 5000, each: 15_000, system: GLANCE, input: [...pictures(images), { type: 'text', text: 'Read these.' }],
+  config: { max_output_tokens: 3000, thinking_level: 'low' }, format: { type: 'text', mime_type: 'application/json', schema: glanceSchema }, read: parsed(Glance),
+});
 
 export async function analyseChart({ images, note, live, facts }) {
   const raw = await generate({
@@ -97,13 +149,7 @@ export async function analyseChart({ images, note, live, facts }) {
     config: { max_output_tokens: 30000, thinking_level: 'medium' },
     each: 60_000,
     format: { type: 'text', mime_type: 'application/json', schema },
-    read: (text) => {
-      try {
-        return Analysis.safeParse(JSON.parse(text)).data ?? null;
-      } catch {
-        return null;
-      }
-    },
+    read: parsed(Analysis),
   });
   return finishAnalysis(raw, images.length);
 }
@@ -117,7 +163,8 @@ export const askAbout = ({ images, analysis, history, question }) => generate({
     { type: 'text', text: `Their question now: ${question}` },
   ],
   config: { max_output_tokens: 8000, thinking_level: 'low' },
-  each: 20_000,
+  each: 25_000,
+  hedge: 7000,
   read: (text) => text,
 });
 

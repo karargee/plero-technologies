@@ -1,6 +1,6 @@
 // Arithmetic and sanity checks on the model's answer. The model reads prices off the
 // chart; risk, reward and the kind of order are worked out here, never taken from the model.
-import { strategyIds, strategyById } from './strategies.js';
+import { strategyById } from './strategies.js';
 
 export function buildPlan(direction, entry, stop, targets) {
   if (![entry, stop].every((n) => Number.isFinite(n) && n > 0)) return null;
@@ -19,13 +19,13 @@ export function buildPlan(direction, entry, stop, targets) {
 export const MIN_REWARD = 1.5;
 
 // A plain list of what a careful trader checks, worked out here and not by the AI.
-export function proChecks(setup, analysis, checks, readings) {
+export function proChecks(setup, analysis, readings) {
   const best = setup.plan ? setup.plan.targets.at(-1).r : 0;
   const way = setup.direction === 'long' ? 'up' : 'down';
   const known = readings.filter((r) => r.trend === 'up' || r.trend === 'down');
   return [
     { ok: analysis.bias === (setup.direction === 'long' ? 'bullish' : 'bearish'), text: 'Goes with the overall direction of the chart' },
-    { ok: checks.find((c) => c.strategy_id === setup.strategy_id)?.fit === 'strong', text: 'All the conditions of the method are met' },
+    { ok: setup.fit === 'strong', text: 'All the conditions of the method are met' },
     { ok: best >= 2, text: 'Can win at least twice what it risks' },
     { ok: known.length > 1 && known.every((r) => r.trend === way), text: 'Two or more timeframes agree' },
     { ok: analysis.confidence === 'high', text: 'The chart gives a clear reading' },
@@ -50,13 +50,6 @@ export const tooFar = (plan, last, range) => Math.abs(plan.entry - last) > 15 * 
 
 // count: how many screenshots were sent.
 export function finishAnalysis(raw, count) {
-  const seen = new Map();
-  for (const c of raw.checks) {
-    if (strategyById.has(c.strategy_id) && !seen.has(c.strategy_id)) seen.set(c.strategy_id, c);
-  }
-  const checks = strategyIds.map(
-    (id) => seen.get(id) ?? { strategy_id: id, fit: 'not_checked', reason: 'The analysis did not return a result for this one.' },
-  );
   const readings = Array.from({ length: count }, (_, i) => {
     const r = raw.readings.find((x) => x.image === i + 1);
     if (!r) return { timeframe: 'Not shown', trend: 'unclear', says: 'The analysis did not return a reading for this screenshot.' };
@@ -72,9 +65,9 @@ export function finishAnalysis(raw, count) {
       plan: buildPlan(rest.direction, entry, stop, targets),
     }))
     .filter((s) => !s.plan || s.plan.targets.at(-1).r >= MIN_REWARD)
-    .map((s) => ({ ...s, pro: proChecks(s, raw, checks, readings) }))
+    .map((s) => ({ ...s, pro: proChecks(s, raw, readings) }))
     .sort((a, b) => b.pro.filter((c) => c.ok).length - a.pro.filter((c) => c.ok).length);
-  return { ...raw, checks, readings, setups: raw.is_chart ? setups : [] };
+  return { ...raw, readings, setups: raw.is_chart ? setups : [] };
 }
 
 /**

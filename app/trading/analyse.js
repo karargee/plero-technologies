@@ -1,6 +1,6 @@
 // The main page: drop in screenshots, get the trade explained.
-import { $, host, go, h, post } from './ui.js';
-import { showAnalysis, showMessage, showReading } from './analysis.js';
+import { $, host, go, h, call, keep, remember, post } from './ui.js';
+import { showAnalysis, showMessage, showQuick, showReading, showScan, showScanning } from './analysis.js';
 
 const MAX = 4;
 const frames = ['Timeframe: read it for me', '1m', '5m', '15m', '30m', '1h', '2h', '4h', '1D', '1W', '1M'];
@@ -8,6 +8,7 @@ let shots = []; // { url, width, height, timeframe, name, market? }
 let ready = false;
 let offReason = '';
 let busy = false;
+let turn = 0; // a newer request takes over the page, and older answers are dropped
 
 function hint(text, bad) {
   $('hint').textContent = text;
@@ -56,6 +57,20 @@ async function pack(list) {
   }));
 }
 
+// The first look only reads names and prices, so a small copy is enough and costs little data.
+const small = (list) => Promise.all(list.map(async (s) => {
+  const img = new Image();
+  img.src = s.url;
+  await img.decode();
+  const scale = Math.min(1, 1500 / Math.max(s.width, s.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(s.width * scale);
+  c.height = Math.round(s.height * scale);
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  const url = c.toDataURL('image/jpeg', 0.8);
+  return { data: url.slice(url.indexOf(',') + 1), width: c.width, height: c.height, timeframe: s.timeframe };
+}));
+
 function showShots() {
   $('drop').classList.toggle('some', shots.length > 0);
   $('shots').replaceChildren(...shots.map((s, i) => h('figure', { class: 'shot' },
@@ -92,25 +107,87 @@ async function run() {
     return;
   }
   const sent = [...shots];
+  const mine = ++turn;
   busy = true;
   showShots();
+  $('scan-go').disabled = false;
   showReading(sent);
   try {
-    const images = await pack(sent);
-    const a = await post('/api/trading/analyse', { images, note: $('note').value, market: sent.length === 1 ? sent[0].market : undefined });
-    showAnalysis(a, sent, {
-      ask: (history, question) => post('/api/trading/ask', { images, analysis: a, history, question }),
-    });
+    const [images, look] = await Promise.all([pack(sent), small(sent)]);
+    const market = sent.length === 1 ? sent[0].market : undefined;
+    let early = null; // the pictures, once they are on the page
+    let finished = false;
+    const full = () => post('/api/trading/analyse', { images, note: $('note').value, market });
+    const ask = (a) => (history, question) => post('/api/trading/ask', { images, analysis: { ...a, charts: undefined, today: undefined }, history, question });
+    // Both are asked at once. The quick one only reads the market, so the pictures come in seconds.
+    const quick = post('/api/trading/quick', { images: look, market }).then((q) => {
+      if (mine === turn && !finished && q.is_chart && q.action) early = showQuick(q, sent);
+    }, () => {}); // the full answer brings its own pictures
+    const write = async () => {
+      try {
+        const a = await full();
+        finished = true;
+        if (mine !== turn) return;
+        if (early) early.fill(a, ask(a));
+        else showAnalysis(a, sent, { ask: ask(a) });
+      } catch (err) {
+        if (!early) await quick;
+        finished = true;
+        if (mine !== turn) return;
+        if (early) early.fail(err.message, write);
+        else showMessage('The reading did not finish', `${err.message} You can also choose your market from the list above, which does not need a screenshot.`);
+      }
+    };
+    await write();
   } catch (err) {
-    showMessage('The analysis did not finish', err.message);
+    if (mine === turn) showMessage('The reading did not finish', err.message);
   }
+  if (mine !== turn) return;
   busy = false;
   showShots();
+}
+
+// A market chosen from the list, with no screenshot.
+async function scan() {
+  const mine = ++turn;
+  const list = $('scan-market');
+  const symbol = list.value;
+  keep('scan', symbol);
+  busy = false; // a screenshot that was still being read is dropped
+  $('scan-go').disabled = true;
+  showShots();
+  showScanning(list.selectedOptions[0].textContent);
+  try {
+    const a = await call(`/api/trading/scan?symbol=${encodeURIComponent(symbol)}`);
+    if (mine === turn) showScan(a, scan);
+  } catch (err) {
+    if (mine === turn) showMessage('The market could not be checked', err.message);
+  }
+  if (mine !== turn) return;
+  busy = false;
+  $('scan-go').disabled = false;
+  showShots();
+}
+
+// The short list is there at once. The full one replaces it when it arrives.
+async function fillMarkets() {
+  try {
+    const { groups } = await call('/api/trading/markets');
+    const list = $('scan-market');
+    const was = remember('scan', 'deriv:frxXAUUSD');
+    const first = ['deriv:frxXAUUSD', 'deriv:frxEURUSD', 'deriv:frxGBPUSD', 'deriv:R_75', 'deriv:BOOM1000', 'deriv:CRASH1000', 'deriv:cryBTCUSD'];
+    const all = groups.flatMap((g) => g.symbols);
+    list.replaceChildren(h('optgroup', { label: 'Popular' }, first.map((id) => all.find((s) => s.id === id)).filter(Boolean).map((s) => h('option', { value: s.id }, s.name))),
+      ...groups.filter((g) => g.frames.includes('1h') && g.frames.includes('4h') && g.frames.includes('15m')).map((g) => h('optgroup', { label: g.name }, g.symbols.map((s) => h('option', { value: s.id }, s.name)))));
+    list.value = was;
+    if (!list.value) list.selectedIndex = 0;
+  } catch { /* the short list still works */ }
 }
 
 // The live chart page hands its picture over to be analysed like any screenshot.
 export function analyseShot(shot) {
   if (busy) return;
+  $('scan-go').disabled = false;
   shots = [shot];
   go('analyse');
   showShots();
@@ -126,6 +203,8 @@ export function setupAnalyse() {
   const here = () => host.isConnected; // these listeners outlive the page
   $('file').addEventListener('change', (e) => { const files = [...e.target.files]; e.target.value = ''; add(files); });
   $('ask-ai').addEventListener('submit', (e) => { e.preventDefault(); run(); });
+  $('scan').addEventListener('submit', (e) => { e.preventDefault(); scan(); });
+  fillMarkets();
   addEventListener('paste', (e) => {
     if (!here()) return;
     const files = [...(e.clipboardData?.files ?? [])].filter((f) => f.type.startsWith('image/'));

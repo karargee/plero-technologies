@@ -37,7 +37,12 @@ export function svg(tag, props = {}, ...kids) {
 export async function call(url, options) {
   let res;
   try {
-    res = await fetch(url, options);
+    // Reading is safe to repeat, so a dropped connection or a short server hiccup gets one more try.
+    res = await fetch(url, options).catch((err) => { if (options) throw err; return null; });
+    if (!options && (!res || res.status === 502 || res.status === 503)) {
+      await new Promise((ok) => setTimeout(ok, 900));
+      res = await fetch(url);
+    }
   } catch {
     throw new Error('Could not connect. Check your internet and try again.');
   }

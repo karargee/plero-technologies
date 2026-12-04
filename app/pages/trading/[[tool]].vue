@@ -26,6 +26,8 @@ const bar = ref<HTMLElement>()
 const slotEl = ref<HTMLElement>()
 const state = ref<'loading' | 'ready' | 'failed'>('loading')
 const dark = ref(false)
+const openTrades = ref(0)
+const countOpen = (e: Event) => (openTrades.value = (e as CustomEvent<number>).detail)
 let app: any
 let host: HTMLElement | undefined
 let gone = false
@@ -38,6 +40,7 @@ function showTab() {
 }
 
 onMounted(async () => {
+  window.addEventListener('plero-journal', countOpen)
   try {
     const ui: any = await import('~/trading/ui.js')
     if (gone) return
@@ -57,6 +60,7 @@ onMounted(async () => {
   }
 })
 onBeforeUnmount(() => {
+  window.removeEventListener('plero-journal', countOpen)
   gone = true
   app?.showPage('')
   host?.remove()
@@ -88,7 +92,7 @@ watch(() => route.path, async (path) => {
     <div ref="bar" class="bar">
       <div class="bar__inner">
         <nav aria-label="Trading tools">
-          <NuxtLink v-for="t in tradingNav" :key="t.to" :to="t.to">{{ t.label }}</NuxtLink>
+          <NuxtLink v-for="t in tradingNav" :key="t.to" :to="t.to">{{ t.label }}<span v-if="t.view === 'journal' && openTrades" class="count">{{ openTrades }}<span class="sr-only"> open</span></span></NuxtLink>
         </nav>
         <button v-if="state === 'ready'" type="button" @click="dark = app.toggleTheme()">
           {{ dark ? 'Light' : 'Dark' }}<span class="sr-only"> colours for the trading tools</span>
@@ -138,6 +142,21 @@ watch(() => route.path, async (path) => {
   font-weight: 500;
   color: var(--ink-soft);
   border-bottom: 2px solid transparent;
+}
+.count {
+  /* Keeps its hidden word inside the scrolling bar, or a phone page becomes wider than the screen. */
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: var(--indigo-500);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
 }
 .bar a:hover {
   color: var(--ink);

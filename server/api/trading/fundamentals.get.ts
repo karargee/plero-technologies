@@ -3,6 +3,7 @@ import { overview } from '../../trading/fundamentals.js'
 
 export default route(async (event: any) => {
   const data = await overview()
-  if (Object.values(data).every(Boolean)) share(event, 300)
+  // If a source was down, look again sooner.
+  if (data.rates || data.news) share(event, Object.values(data).every(Boolean) ? 300 : 60, 1800)
   return data
 })

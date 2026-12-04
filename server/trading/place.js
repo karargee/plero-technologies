@@ -154,9 +154,9 @@ export async function place(analysis, { market, images, news, today: facts = {} 
   let mine = null;
   let view = null;
   try {
-    const { groups } = await markets();
+    const { groups, problem } = await markets();
     const found = market ? { id: market.symbol, frames: groups.find((g) => g.symbols.some((s) => s.id === market.symbol))?.frames ?? [] } : findMarket(groups, analysis.instrument);
-    if (!found) why = 'This market is not one the site has live prices for.';
+    if (!found) why = problem ? 'Live prices did not load, so the picture has no candles.' : 'This market is not one the site has live prices for.';
     else {
       const first = analysis.setups[0]?.image ?? 0;
       const frame = market?.frame ?? frameFor(images[first]?.timeframe || analysis.readings[first]?.timeframe, found.frames);
