@@ -705,16 +705,26 @@ test('the journal works out what the trader needs to know', () => {
 });
 
 test('strict mode passes a trade only when every check does', async () => {
-  const { isStrict, strictChecks } = await import('../shared/trading/strict.js');
-  const trade = { grade: 'A', agree: 3, frame: '4h', side: 'buy', costly: false };
+  const { strictChecks, strictExtras, strictMarkets, strictState } = await import('../shared/trading/strict.js');
+  const trade = { grade: 'B', agree: 3, area: true, frame: '4h', side: 'buy', costly: false, ready: true };
   const market = { synthetic: false, closed: false, news: [], better: 'buy', against: false };
-  const pass = (t, m) => isStrict({ strict: strictChecks({ ...trade, ...t }, { ...market, ...m }) });
-  assert.equal(pass(), true);
-  assert.equal(pass({}, { better: null }), true);
-  for (const t of [{ grade: 'B' }, { agree: 2 }, { frame: '15m' }, { costly: true }, { side: 'sell' }]) assert.equal(pass(t), false, JSON.stringify(t));
-  // News that did not load is not the same as no news.
-  for (const m of [{ synthetic: true }, { closed: true }, { news: null }, { news: [{}] }, { better: null, against: true }]) assert.equal(pass({}, m), false, JSON.stringify(m));
-  assert.equal(isStrict({}), false);
+  const state = (t, m) => strictState({ strict: strictChecks({ ...trade, ...t }, { ...market, ...m }) });
+  assert.equal(state(), 'pass');
+  assert.equal(state({ grade: 'A' }, { better: null }), 'pass');
+  for (const t of [{ grade: 'C' }, { agree: 2 }, { agree: undefined }, { area: false }, { area: undefined }, { frame: '15m' }, { costly: true }, { side: 'sell' }]) assert.equal(state(t), 'no', JSON.stringify(t));
+  assert.equal(state({}, { better: null, against: true }), 'no');
+  // Before the signal, price comes to the level by moving the other way.
+  assert.equal(state({ ready: false }, { better: 'sell' }), 'pass');
+  // These only need time. News that did not load is not the same as no news.
+  for (const m of [{ closed: true }, { news: null }, { news: [{}] }]) assert.equal(state({}, m), 'later', JSON.stringify(m));
+  assert.equal(state({ grade: 'C' }, { news: [{}] }), 'no');
+  assert.equal(state({}, { synthetic: true, news: null }), 'pass');
+  assert.equal(strictState({}), 'no');
+  const votes = { ma200: 1, macd: -1, adx: 0, cloud: 1, supertrend: 1, rsi: 1, divergence: -1 };
+  const extras = strictExtras(trade, { tools: { votes: { '4h': votes } }, view: { lean: 'buy' }, times: { best: null, frames: [] }, better: 'buy' });
+  assert.deepEqual([extras.length, extras.filter((x) => x.ok).length], [11, 6]);
+  assert.equal(strictExtras(trade, {}).length, 2);
+  assert.equal(new Set(strictMarkets.map(([id]) => id)).size, strictMarkets.length);
 });
 
 test('every chart tool votes on finished candles and never looks ahead', async () => {
@@ -741,4 +751,29 @@ test('every chart tool votes on finished candles and never looks ahead', async (
   assert.deepEqual(table.frames, ['1h']);
   assert.ok(table.buy + table.sell <= table.total && table.total === toolList.length);
   assert.equal(toolTable({}), null);
+});
+
+test('every trade is explained from its own numbers', async () => {
+  const { explainTrade, moneyFor } = await import('../shared/trading/explain.js');
+  const { modelNames } = await import('../shared/trading/models.js');
+  const base = { side: 'sell', frame: '4h', bigger: '1D', trend: 1, ready: false, reached: false, touches: 3, near: 105, cancel: 107, entry: 105, stop: 108, targets: [{ price: 102 }, { price: 99 }], past: { won: 34, need: 35 } };
+  const about = { f: String, range: 2, ready: false, better: 'sell', against: false, best: '4h', view: { lean: 'sell', news: [], urgent: false } };
+  for (const model of [...Object.keys(modelNames), 'near']) {
+    for (const side of ['buy', 'sell']) {
+      const { short, parts } = explainTrade({ ...base, model, side }, { ...about, better: side });
+      assert.equal(parts.length, 7);
+      const all = [short, ...parts.flat()].join(' ');
+      assert.ok(all.includes('108') && all.includes('102') && all.includes('99') && parts.every(([, x]) => x.length > 60), model);
+      assert.doesNotMatch(all, /undefined|NaN|null|false|\u2014/);
+    }
+  }
+  const say = (t, m) => explainTrade({ ...base, model: 'zone', ...t }, { ...about, ...m }).short;
+  assert.match(say(), /^Do not sell yet. Wait for price to reach 105/);
+  assert.match(say({ ready: true }, { ready: true }), /signal is complete/);
+  // A warning always comes before a signal.
+  assert.match(say({ ready: true }, { ready: true, view: { urgent: true, news: [{}] } }), /^Wait. Major news/);
+  assert.match(say({ ready: true, costly: true }), /^Skip/);
+  assert.match(say({}, { better: 'buy' }), /leave this one/);
+  assert.deepEqual(moneyFor(200, 1), { lose: 2, one: 2, two: 4, left: 198 });
+  assert.equal(moneyFor(0, 1), null);
 });

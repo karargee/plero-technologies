@@ -335,7 +335,9 @@ export function findTrades(byFrame, digits, spread = 0, grade = () => ({ grade: 
         // The moment has passed if price has already run, or has already hit the stop.
         if (now > e.stop + e.risk * 0.4 && now < e.entry + e.risk * 0.4) make(e, true, now);
       }
-      for (const w of waitingAt(p, i)) {
+      for (const found of waitingAt(p, i)) {
+        // Past its stop loss an idea is over, so it can never be dropped later than that.
+        const w = { ...found, cancel: Math.max(found.cancel, found.stop) };
         // The newest candle is still open, but it may already have reached the place, or gone through it.
         if (now <= w.cancel) continue;
         const reached = Math.min(now, x.at(-1).low) <= w.near;

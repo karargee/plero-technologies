@@ -1,4 +1,5 @@
 // The picture of where to place a trade: real candles with the entry, stop loss and take profit on them.
+import { strictState } from '../../shared/trading/strict.js';
 import { h, price, places, download } from './ui.js';
 
 const W = 1080;
@@ -87,14 +88,16 @@ export function whenFor(t, a) {
 
 /** The reasons for and against one trade: its own facts first, then the price action behind that side. */
 export function reasonsFor(t, a) {
+  // The trade says what its own bigger trend is doing, so the points must not say it again in other words.
+  const own = (x) => !x.startsWith('There is an untouched') && !x.startsWith(`The ${t.bigger} trend is`);
   const side = a.action[t.side];
-  const good = [`${t.name} on the ${t.frame} chart.`, ...(t.touches >= 3 ? [`Price has turned at this area ${t.touches} times before.`] : []), ...(t.agree >= 2 ? ['The larger timeframes agree.'] : []), ...(t.trend > 0 ? [`It goes with the ${t.bigger} trend.`] : []), ...side.good.filter((x) => !x.startsWith('There is an untouched'))];
-  const bad = [...(t.costly ? ['The stop is so close that the normal spread costs too much.'] : []), ...(t.trend < 0 ? [`It goes against the ${t.bigger} trend.`] : t.trend === 0 ? [`The ${t.bigger} trend is not clear.`] : []), ...side.bad.filter((x) => !x.startsWith('There is an untouched'))];
+  const good = [`${t.name} on the ${t.frame} chart.`, ...(t.touches >= 3 ? [`Price has turned at this area ${t.touches} times before.`] : []), ...(t.agree >= 2 ? ['The larger timeframes agree.'] : []), ...(t.trend > 0 ? [`It goes with the ${t.bigger} trend.`] : []), ...side.good.filter(own)];
+  const bad = [...(t.costly ? ['The stop is so close that the normal spread costs too much.'] : []), ...(t.trend < 0 ? [`It goes against the ${t.bigger} trend.`] : t.trend === 0 ? [`The ${t.bigger} trend is not clear.`] : []), ...side.bad.filter(own)];
   return { good: [...new Set(good)], bad: [...new Set(bad)] };
 }
 
 /** A marked-up chart for one trade. Zones, lines, swings and breaks are drawn where the rules found them. */
-export function sideView(t, a) {
+export function sideView(t, a, { strict } = {}) {
   const chart = a.charts[t.frame];
   const when = whenFor(t, a);
   const { good, bad } = reasonsFor(t, a);
@@ -104,7 +107,7 @@ export function sideView(t, a) {
     made: Date.now(), market: chart.symbol, sub: `${t.frame} chart, ${t.name.toLowerCase()}, grade ${t.grade}`, digits: digitsFor(chart), tone: t.side,
     label: (when.ready ? `${t.side} now` : `next ${t.side}`).toUpperCase(), bars: small(chart, 52),
     marks: { turns: chart.turns, broke: chart.broke, line: t.line, zones: t.zone ? [{ ...t.zone, kind: t.side === 'buy' ? 'Demand' : 'Supply', buy: t.side === 'buy' }] : [] },
-    ribbon: best ? (when.ready || t.trend > 0 ? 'BETTER CHOICE' : 'STRONGER SIDE, BUT WAIT') : a.action.better ? 'WEAKER SIDE' : a.action.against ? 'MIXED SIGNALS' : 'NO CLEAR WINNER', best, when,
+    ribbon: strict ? (strictState(t) === 'pass' ? 'PASSES EVERY STRICT CHECK' : 'PASSES, BUT NOT YET') : best ? (when.ready || t.trend > 0 ? 'BETTER CHOICE' : 'STRONGER SIDE, BUT WAIT') : a.action.better ? 'WEAKER SIDE' : a.action.against ? 'MIXED SIGNALS' : 'NO CLEAR WINNER', best, when,
     zones: [[t.entry, t.targets[1].price, 1], [t.entry, t.stop, 0]], path: [t.entry, t.targets[0].price, t.targets[1].price],
     levels: [['Entry', t.entry, 'entry'], ['Stop loss (SL)', t.stop, 'down'], ...t.targets.map((x, i) => [`Take profit (TP${i + 1})`, x.price, 'up']), ...(t.ready ? [] : [['Price now', chart.last, 'now']])],
     why: { points: `${points[t.side]} points for, ${points[t.side === 'buy' ? 'sell' : 'buy']} against`, good: good.slice(0, 4), bad: bad.slice(0, 2) },

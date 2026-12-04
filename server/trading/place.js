@@ -4,7 +4,7 @@ import { orderFor, stateOf, tooFar, watchPlan } from '../../shared/trading/plan.
 import { bestTimeframe, findSwings, lastBreak, readAction } from '../../shared/trading/action.js';
 import history from '../../shared/trading/history.js';
 import { pastOf } from '../../shared/trading/winrate.js';
-import { isStrict, strictChecks } from '../../shared/trading/strict.js';
+import { strictChecks, strictState } from '../../shared/trading/strict.js';
 import { toolTable } from '../../shared/trading/tools.js';
 import { grader } from '../../shared/trading/grade.js';
 import { fundamentalView } from '../../shared/trading/view.js';
@@ -138,7 +138,7 @@ function pickTrades(all) {
   const first = ['buy', 'sell'].map((s) => all.find((t) => t.side === s)).filter(Boolean);
   const rest = all.filter((t) => !first.includes(t) && t.trend >= 0 && !t.costly);
   // Strict mode must never miss one that passes because six others came before it.
-  return [...first, ...rest.filter((t, i) => i < 6 || isStrict(t))];
+  return [...first, ...rest.filter((t, i) => i < 6 || strictState(t) !== 'no')];
 }
 
 const currenciesIn = (name) => {

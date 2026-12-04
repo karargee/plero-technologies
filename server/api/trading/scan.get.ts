@@ -18,6 +18,6 @@ export default route(async (event: any) => {
     { market: { symbol, frame }, images: [{ timeframe: frame }], news: today.news, today },
   )
   if (!answer.action) throw new UserError('Live prices for this market did not load. Please try again in a moment.', 502)
-  share(event, 20)
+  share(event, 30)
   return answer
 })

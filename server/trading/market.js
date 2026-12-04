@@ -31,8 +31,13 @@ const cache = new Map();
 export async function cached(id, ms, load) {
   const now = Date.now();
   for (const [k, v] of cache) if (v.until < now) cache.delete(k);
-  if (!cache.has(id)) cache.set(id, { until: now + ms, value: await load() });
-  return cache.get(id).value;
+  const held = cache.get(id);
+  if (held) return held.value;
+  // The promise itself is kept, so two visitors who ask at the same moment share one answer.
+  const entry = { until: now + ms, value: load() };
+  cache.set(id, entry);
+  entry.value.then(() => { entry.until = Date.now() + ms; }, () => { if (cache.get(id) === entry) cache.delete(id); });
+  return entry.value;
 }
 
 // Twelve Data explains its errors in the body, so its calls ask to see them.
@@ -50,28 +55,72 @@ async function getJson(source, url, headers = {}, readErrors = false) {
   return body;
 }
 
-// Opens a connection, asks one question and closes it.
-function askDeriv(request) {
-  if (process.env.TRADING_OFFLINE) return Promise.reject(new UserError('Could not reach Deriv.', 502)); // for the tests
+// One connection to Deriv is shared by every question, because Deriv limits how many may be opened in a minute.
+let line = null; // { ws, open, waiting: Map of question number to its answer, used }
+let count = 0;
+
+function connect() {
+  const ws = new WebSocket(DERIV);
+  const me = { ws, waiting: new Map(), used: Date.now(), idle: null };
+  const lost = () => {
+    if (line === me) line = null;
+    clearTimeout(me.idle);
+    for (const w of [...me.waiting.values()]) w.lost();
+    me.waiting.clear();
+    ws.close();
+  };
+  me.lost = lost;
+  me.open = new Promise((resolve, reject) => {
+    ws.onopen = resolve;
+    me.waiting.set('open', { lost: () => reject(new Error('closed')) });
+  });
+  me.open.then(() => me.waiting.delete('open'), () => {});
+  ws.onerror = lost;
+  ws.onclose = lost;
+  ws.onmessage = (m) => {
+    let body;
+    try { body = JSON.parse(m.data); } catch { return; }
+    me.used = Date.now();
+    me.waiting.get(body.req_id)?.answer(body);
+  };
+  return me;
+}
+
+function ask(request, wait) {
+  // The host can freeze a server between visitors, which leaves a connection that only looks open.
+  if (line && Date.now() - line.used > 8000 && !line.waiting.size) line.lost();
+  line ??= connect();
+  const me = line;
+  const id = ++count;
   return new Promise((resolve, reject) => {
-    const ws = new WebSocket(DERIV);
     const finish = (fn, value) => {
       clearTimeout(timer);
-      ws.close();
+      me.waiting.delete(id);
+      clearTimeout(me.idle);
+      if (!me.waiting.size) me.idle = setTimeout(me.lost, 4000);
       fn(value);
     };
-    const fail = () => finish(reject, new UserError('Could not reach Deriv.', 502));
-    const timer = setTimeout(fail, 12_000);
-    ws.onerror = fail;
-    ws.onclose = fail; // has no effect once an answer has arrived
-    ws.onopen = () => ws.send(JSON.stringify(request));
-    ws.onmessage = (m) => {
-      let body;
-      try { body = JSON.parse(m.data); } catch { return fail(); }
-      if (body.error) return finish(reject, new UserError(`Deriv: ${body.error.message}`, 502));
-      finish(resolve, body);
-    };
+    const timer = setTimeout(() => {
+      if (line === me) line = null; // the next question starts a new one
+      finish(reject, new Error('no answer'));
+    }, wait);
+    me.waiting.set(id, { answer: (body) => finish(resolve, body), lost: () => finish(reject, new Error('closed')) });
+    me.open.then(() => me.ws.send(JSON.stringify({ ...request, req_id: id })), () => {});
   });
+}
+
+async function askDeriv(request) {
+  if (process.env.TRADING_OFFLINE) throw new UserError('Could not reach Deriv.', 502); // for the tests
+  const once = () => ask(request, 7000).catch(() => ask(request, 10_000)).catch(() => { throw new UserError('Could not reach Deriv.', 502); });
+  let body = await once();
+  // Too many questions in one minute: Deriv answers again shortly after.
+  for (const pause of [2500, 6000]) {
+    if (body.error?.code !== 'RateLimit') break;
+    await new Promise((ok) => setTimeout(ok, pause));
+    body = await once();
+  }
+  if (body.error) throw new UserError(`Deriv: ${body.error.message}`, 502);
+  return body;
 }
 
 // The last ticks of an index, oldest first. Deriv gives 2,000 at a time, so it is asked for several pages.

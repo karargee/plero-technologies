@@ -4,8 +4,9 @@ import { openStrategy, strategyName } from './library.js';
 import { tradeCard, tradeView, sideView, reasonsFor, watchView, whenFor, orderName, digitsFor } from './tradecard.js';
 import { planTrade, saveButton } from './journal.js';
 import { prose } from './research.js';
-import { isStrict, strictMarkets, strictPast } from '../../shared/trading/strict.js';
+import { strictExtras, strictMarkets, strictPast, strictState } from '../../shared/trading/strict.js';
 import { toolList } from '../../shared/trading/tools.js';
+import { explainTrade, moneyFor } from '../../shared/trading/explain.js';
 import { breakEven } from '../../shared/trading/winrate.js';
 
 const box = (...kids) => $('result').replaceChildren(h('div', { class: `result ${strictOn() ? 'strict' : ''}`, id: 'verdict' }, kids));
@@ -100,17 +101,48 @@ export function pastPanel(p, title) {
     h('p', { class: 'hint' }, `The line is the ${p.need.toFixed(0)}% needed to break even at 2 to 1. Average result ${per(p.average)} for every 1 risked. It made money in ${p.good} of ${p.years} years.`));
 }
 
+// What this trade could lose and win in the visitor's own money.
+function moneyBox() {
+  const saved = remember('size', {});
+  const out = h('p', { role: 'status' });
+  const now = { account: saved.account || 100, risk: saved.risk || 1 };
+  const write = () => {
+    const m = moneyFor(now.account, now.risk);
+    const cash = (n) => n.toLocaleString('en-US', { maximumFractionDigits: 2 });
+    out.textContent = m ? `If it hits the stop loss you lose ${cash(m.lose)} and have ${cash(m.left)} left. TP1 wins ${cash(m.one)} and TP2 wins ${cash(m.two)}, before the broker's costs.${now.risk > 2 ? ' That is a high risk for one trade. Most careful traders stay at 1% or 2%.' : ''}` : 'Type your account and a risk of up to 100%.';
+  };
+  const field = (label, key) => h('label', {}, label, h('input', { type: 'number', inputmode: 'decimal', min: 0, step: 'any', value: now[key], oninput: (e) => {
+    now[key] = size[key] = Math.max(0, Number(e.target.value) || 0);
+    keep('size', size);
+    write();
+  } }));
+  write();
+  return h('div', { class: 'cashbox' }, h('h5', {}, 'Your money'), h('div', {}, field('Money in account', 'account'), field('Risk on this trade, %', 'risk')), out);
+}
+
+function explained(t, a) {
+  const chart = a.charts[t.frame];
+  const d = digitsFor(chart);
+  return explainTrade(t, {
+    f: (n) => price(n, d), range: chart.range, ready: whenFor(t, a).ready, better: a.action.better, against: a.action.against, best: a.times?.best, view: a.view, synthetic: a.today.synthetic, closed: a.today.closed, strict: strictState(t) !== 'no',
+  });
+}
+
 function tradeBody(t, a, view) {
   const d = digitsFor(a.charts[t.frame]);
   const when = whenFor(t, a);
   const { good, bad } = reasonsFor(t, a);
   const row = (name, p, cls) => h('div', { class: cls }, h('dt', {}, name), h('dd', { class: 'num' }, price(p, d)));
   const list = (items, cls) => h('ul', { class: cls }, items.map((x) => h('li', {}, x)));
+  const { short, parts } = explained(t, a);
   return [
+    h('p', { class: 'short' }, h('b', {}, 'In short: '), short),
     h('p', { class: `grade g${t.grade}` }, h('b', {}, t.grade), h('span', {}, h('strong', {}, `Grade ${t.grade}`), `: ${grades[t.grade]}`)),
     h('section', { class: `when ${when.ready ? 'ready' : ''}` }, h('h4', {}, 'When to enter'), h('b', {}, when.ready ? 'The signal is there now' : cap(when.state.toLowerCase())),
       h('ol', {}, when.steps.map(([text, done]) => h('li', { class: done ? 'done' : '' }, text, done && h('span', { class: 'sr' }, ' (done)'))))),
     h('dl', { class: 'orders' }, row(when.ready ? `${cap(t.side)} now, near` : 'Entry would be near', t.entry, ''), row('Stop loss (SL)', t.stop, 'loss'), t.targets.map((x, i) => row(`Take profit ${i + 1} (TP${i + 1})`, x.price, 'gain'))),
+    moneyBox(),
+    h('details', { class: 'explain', open: true }, h('summary', {}, 'The full explanation'), parts.map(([title, text]) => h('section', {}, h('h5', {}, title), h('p', {}, text)))),
     pastPanel(t.past, 'How trades like this did in past years'),
     t.past && h('p', { class: 'hint' }, `Counted on ${t.past.scope}, ${t.past.frame} chart, 2012 to 2022 and the last 12 months.${t.past.same ? '' : ` There is no long history for ${t.frame}, so it may be worse there.`}`),
     h('p', { class: 'hint' }, `Skip it if your broker's spread is more than ${price(t.maxSpread, d)}, a tenth of the stop loss.`),
@@ -361,21 +393,42 @@ const normal = (a) => h('div', { class: 'ways' },
 const checkList = (checks) => h('ul', { class: 'checks' }, checks.map((c) => h('li', { class: c.ok ? 'yes' : 'no' }, h('span', { class: 'sr' }, c.ok ? 'Passed: ' : 'Not passed: '), c.text)));
 const passes = (t) => t.strict.filter((c) => c.ok).length;
 const pct = (n) => `${Math.round(n)}%`;
+// The best first: those that can be taken now, then by grade.
+const strictOf = (a, state) => a.trades.filter((t) => strictState(t) === state).sort((x, y) => Number(y.ready) - Number(x.ready) || x.grade.localeCompare(y.grade));
+const closest = (a) => a.trades.filter((t) => t.strict).sort((x, y) => passes(y) - passes(x))[0];
+const missing = (t) => t.strict.filter((c) => !c.ok).map((c) => c.text).join('. ');
+const searchButton = (cls) => h('button', { class: `btn ${cls}`, type: 'button', onclick: () => $('strict-go').click() }, `Search ${strictMarkets.length} markets for one`);
 
 const strictRecord = () => h('div', { class: 'strict-past' },
   pastPanel({ ...strictPast, need: breakEven({ cost: 0.056 }) }, 'How strict trades did in past years'),
-  h('p', { class: 'hint' }, `For comparison, all ${strictPast.all.n.toLocaleString('en-US')} trades the rules found won ${pct(strictPast.all.won)}, with an average result of ${per(strictPast.all.average)}. Strict trades lost less, but they still lost a little over the whole time: they won ${pct(strictPast.before.won)} up to ${strictPast.before.to} and ${pct(strictPast.since.won)} from ${strictPast.since.from}. The news check is extra and was not part of this test. A strict trade can still lose, so risk about 1%.`));
+  h('p', { class: 'hint' }, `Counted on gold and 11 currency pairs. All ${strictPast.all.n.toLocaleString('en-US')} trades the rules found won ${pct(strictPast.all.won)}, with an average result of ${per(strictPast.all.average)}, so strict trades lost about half as much. They won ${pct(strictPast.before.won)} up to ${strictPast.before.to} and ${pct(strictPast.since.won)} from ${strictPast.since.from}, which is about break-even. The news check is extra and was not part of this test. A strict trade can still lose, so risk about 1%.`));
+
+function strictCard(t, a) {
+  const view = sideView(t, a, { strict: true });
+  const extras = strictExtras(t, { ...a, better: a.action.better });
+  const state = strictState(t);
+  return h('article', { class: `side-card ${t.side} ${state === 'pass' ? 'best' : ''}` },
+    h('header', {}, h('h3', {}, cap(t.side)), h('span', { class: 'badge' }, state === 'pass' ? 'Passes every check' : 'Passes, but not yet')),
+    state === 'later' && h('p', { class: 'late' }, `${missing(t)}. Wait until that has passed, then check this market again.`),
+    show(view),
+    h('h4', {}, 'Strict checks'), checkList(t.strict),
+    h('details', {}, h('summary', {}, `More factors: ${extras.filter((c) => c.ok).length} of ${extras.length} agree`), checkList(extras), h('p', { class: 'hint' }, 'These are for you to weigh. They do not decide, because in past years they did not add wins.')),
+    tradeBody(t, a, view));
+}
 
 function strictBody(a) {
-  if (!a.action) return h('div', { class: 'ways' }, h('div', { class: 'no-trade' }, h('h3', {}, 'No trade now'), h('p', {}, 'Strict mode needs live prices, and they are not there for this market or did not load. Turn strict mode off to see the other ideas.')));
-  const good = a.trades.filter(isStrict);
-  const close = a.trades.filter((t) => t.strict).sort((x, y) => passes(y) - passes(x))[0];
+  if (!a.action) return h('div', { class: 'ways' }, h('div', { class: 'no-trade' }, h('h3', {}, 'No trade now'), h('p', {}, 'Strict mode needs live prices, and they are not there for this market or did not load. Turn strict mode off to see the other ideas.'), searchButton('main')));
+  const good = strictOf(a, 'pass');
+  const soon = strictOf(a, 'later');
+  const near = closest(a);
+  const some = good.length + soon.length;
   return h('div', { class: 'ways' }, ownTrade(a),
-    good.length
-      ? [h('div', { class: 'winner buy' }, h('h3', {}, good.length === 1 ? 'One trade passes every check' : `${good.length} trades pass every check`), h('p', {}, 'Still wait for the steps under the picture before you enter.')),
-        h('div', { class: 'duo' }, good.map((t) => h('article', { class: `side-card ${t.side} best` }, h('header', {}, h('h3', {}, cap(t.side)), h('span', { class: 'badge' }, 'Passes every check')), show(sideView(t, a)), checkList(t.strict), tradeBody(t, a, sideView(t, a)))))]
-      : h('div', { class: 'no-trade' }, h('h3', {}, `No trade now on ${a.today.symbol}`), h('p', {}, 'Nothing here passes every strict check, so the careful choice is to wait. This is normal: most of the time there is no strict trade. Check again after a new 1h or 4h candle.'),
-        close && [h('h4', {}, `The closest one: ${close.side}, ${close.name.toLowerCase()}, ${close.frame} chart`), checkList(close.strict)]),
+    some ? h('div', { class: `winner ${good.length ? 'buy' : ''}` }, h('h3', {}, good.length ? `${good.length === 1 ? 'One trade passes' : `${good.length} trades pass`} every check` : `${soon.length === 1 ? 'One trade passes' : `${soon.length} trades pass`} the chart checks, but not yet`), h('p', {}, good.length ? 'Still follow the steps under the picture before you enter.' : 'The chart is right, but the time is not.'))
+      : h('div', { class: 'no-trade' }, h('h3', {}, `No strict trade on ${a.today.symbol} now`), h('p', {}, 'One market has no strict trade most of the time. Look through the other markets, or check this one again after a new 1h or 4h candle.'), h('div', { class: 'actions' }, searchButton('main')),
+        near && [h('h4', {}, `The closest one here: ${near.side}, ${near.name.toLowerCase()}, ${near.frame} chart`), checkList(near.strict)]),
+    a.today.synthetic && h('p', { class: 'late' }, 'This index comes from a random number generator. A trade can pass the chart checks here, but no chart rule has a proven edge on it, and the past results below are not about it. Keep the size small.'),
+    some > 0 && h('div', { class: `duo ${some === 1 ? 'single' : ''}` }, [...good, ...soon].map((t) => strictCard(t, a))),
+    some > 0 && h('div', { class: 'actions' }, searchButton('')),
     strictRecord(), toolPanel(a));
 }
 
@@ -406,7 +459,7 @@ function trades(a) {
   return h('section', {}, h('div', { class: 'split' }, title, h('div', { class: 'tools' }, a.setups.some((s) => s.plan) && sizeInputs(), strictSwitch())), place);
 }
 
-/** Looks through the tested markets for a trade that passes every check. stale() is true once something else is shown. */
+/** Looks through many markets for trades that pass every check. stale() is true once something else is shown. */
 export async function strictSearch(stale) {
   const open = (id, name) => {
     const list = $('scan-market');
@@ -416,36 +469,55 @@ export async function strictSearch(stale) {
     $('scan').requestSubmit();
   };
   const status = h('p', { class: 'wide-text', role: 'status' });
-  const rows = strictMarkets.map(([, name]) => h('li', {}, h('b', {}, name), h('span', { class: 'soft' }, 'Checking')));
-  const working = pleroAtWork('Plero is checking every market');
-  box(h('section', {}, h('div', { class: 'split' }, h('h2', {}, 'Strict trades now')), working, status, h('ul', { class: 'found' }, rows)), h('section', {}, strictRecord()));
+  const bar = h('progress', { max: strictMarkets.length, value: 0, 'aria-label': 'Markets checked' });
+  const lists = { pass: h('ul', { class: 'found' }), later: h('ul', { class: 'found' }), no: h('ul', { class: 'found' }) };
+  const group = { pass: h('div', { hidden: true }, h('h3', {}, 'Pass every check now'), lists.pass), later: h('div', { hidden: true }, h('h3', {}, 'Right, but wait first'), lists.later), no: h('details', { hidden: true }, h('summary', {}, 'Markets with no strict trade'), lists.no) };
+  const working = pleroAtWork(`Plero is checking ${strictMarkets.length} markets`);
+  box(h('section', {}, h('div', { class: 'split' }, h('h2', {}, 'Strict trades now')), working, bar, status, h('div', { class: 'ways' }, group.pass, group.later, group.no)), h('section', {}, strictRecord()));
   $('verdict').scrollIntoView({ block: 'start', behavior: 'smooth' });
-  let [hits, missed, next] = [0, 0, 0];
+  const found = { pass: 0, later: 0, no: 0 };
+  let missed = 0;
+  const queue = [...strictMarkets];
+  const again = [];
   const work = async () => {
-    while (next < strictMarkets.length && !stale()) {
-      const k = next++;
-      const [id, name] = strictMarkets[k];
-      const button = (text, cls) => h('button', { class: `btn ${cls}`, type: 'button', 'aria-label': `${text}: ${name}`, onclick: () => open(id, name) }, text);
+    while (queue.length && !stale()) {
+      const [id, name, second] = queue.shift();
+      let state = 'no';
+      let text = 'Could not be checked. Try it alone.';
       try {
         const a = await call(`/api/trading/scan?symbol=${encodeURIComponent(id)}`);
-        const good = a.trades.filter(isStrict);
-        const close = a.trades.filter((t) => t.strict).sort((x, y) => passes(y) - passes(x))[0];
-        if (good.length) {
-          hits += 1;
-          rows[k].className = 'hit';
-          rows[k].replaceChildren(h('b', {}, name), h('span', {}, good.map((t) => `${cap(t.side)}, ${t.name.toLowerCase()}, ${t.frame}`).join('. ')), button('See the picture', 'main'));
-          rows[k].parentElement.prepend(rows[k]);
-        } else rows[k].replaceChildren(h('b', {}, name), h('span', { class: 'soft' }, close ? `No trade. ${close.strict.filter((c) => !c.ok).map((c) => c.text).join('. ')}.` : 'No trade.'), button('Open', ''));
+        const pass = strictOf(a, 'pass');
+        const later = strictOf(a, 'later');
+        const near = closest(a);
+        const say = (t) => `${cap(t.side)}, ${t.name.toLowerCase()}, ${t.frame} chart, grade ${t.grade}. ${t.ready ? 'The signal is there now' : `Wait for ${price(t.near, digitsFor(a.charts[t.frame]))}`}.`;
+        state = pass.length ? 'pass' : later.length ? 'later' : 'no';
+        text = pass.length ? pass.map(say).join(' ') : later.length ? `${say(later[0])} ${missing(later[0])}.` : near ? `${missing(near)}.` : 'No trade near the price.';
+        if (a.today.synthetic && state !== 'no') text += ' Random index, so no proven edge.';
       } catch {
+        if (!second) {
+          again.push([id, name, true]);
+          continue;
+        }
         missed += 1;
-        rows[k].replaceChildren(h('b', {}, name), h('span', { class: 'soft' }, 'Could not be checked'), button('Try it', ''));
       }
+      found[state] += 1;
+      bar.value += 1;
+      group[state].hidden = false;
+      lists[state].append(h('li', { class: state === 'pass' ? 'hit' : '' }, h('b', {}, name), h('span', {}, text), h('button', { class: `btn ${state === 'pass' ? 'main' : ''}`, type: 'button', 'aria-label': `Open ${name}`, onclick: () => open(id, name) }, state === 'no' ? 'Open' : 'See the picture')));
     }
   };
-  await Promise.all([work(), work(), work()]);
+  await Promise.all(Array.from({ length: 4 }, work));
+  if (again.length && !stale()) {
+    // A busy price source gets a short rest, then the ones that failed are asked once more.
+    await new Promise((ok) => setTimeout(ok, 8000));
+    queue.push(...again);
+    await Promise.all([work(), work()]);
+  }
   if (stale()) return;
   working.remove();
-  status.textContent = `${hits ? `${hits} of ${strictMarkets.length} markets ${hits === 1 ? 'has a trade that passes' : 'have a trade that passes'} every check.` : 'No market has a strict trade now. Waiting is the careful choice.'}${missed ? ` ${missed} could not be checked.` : ''} Checked at ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.`;
+  bar.remove();
+  group.no.open = !found.pass && !found.later;
+  status.textContent = `${found.pass ? `${found.pass} ${found.pass === 1 ? 'market has' : 'markets have'} a trade that passes every check.` : 'No market passes every check now.'}${found.later ? ` ${found.later} more ${found.later === 1 ? 'is' : 'are'} right but must wait.` : ''}${missed ? ` ${missed} could not be checked.` : ''} Checked at ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.`;
 }
 
 // Everything under the pictures that comes from the full reading.

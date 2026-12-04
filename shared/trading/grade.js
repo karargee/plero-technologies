@@ -25,7 +25,7 @@ export function grader(byFrame, synthetic) {
     return {
       grade: held || swing ? 'A' : t.trend > 0 && (t.model === 'zone' || t.frame === '4h') ? 'B' : 'C',
       engulf: swing && !held && !t.ready,
-      agree, touches: zoneAt?.touches ?? 0, pattern: t.ready && f.pattern,
+      agree, area, touches: zoneAt?.touches ?? 0, pattern: t.ready && f.pattern,
     };
   };
 }
