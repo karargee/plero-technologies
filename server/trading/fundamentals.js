@@ -134,7 +134,7 @@ const feeds = [
   ['Federal Reserve', 'https://www.federalreserve.gov/feeds/press_monetary.xml'], ['European Central Bank', 'https://www.ecb.europa.eu/rss/press.html'],
   ['investingLive', 'https://investinglive.com/feed/news'], ['Investing.com', 'https://www.investing.com/rss/news_1.rss'], ['Action Forex', 'https://www.actionforex.com/feed/'], ['CNBC', 'https://www.cnbc.com/id/10000664/device/rss/rss.html'],
 ];
-const plainText = (t) => t.replace(/^\s*<!\[CDATA\[|\]\]>\s*$/g, '').replace(/<[^>]*>/g, '').replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n))).replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+const plainText = (t) => t.replace(/^\s*<!\[CDATA\[|\]\]>\s*$/g, '').replace(/<[^>]*>/g, '').replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n))).replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/\s*—\s*/g, ', ').replace(/\s+/g, ' ').trim();
 
 /** Headlines from one feed: title, link and time only. */
 export function readFeed(source, xml) {
