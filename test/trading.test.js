@@ -703,3 +703,42 @@ test('the journal works out what the trader needs to know', () => {
   assert.deepEqual(a.methods.map((m) => m.name), ['My own idea', 'Trendline bounce']);
   assert.equal(a.days.size, 3);
 });
+
+test('strict mode passes a trade only when every check does', async () => {
+  const { isStrict, strictChecks } = await import('../shared/trading/strict.js');
+  const trade = { grade: 'A', agree: 3, frame: '4h', side: 'buy', costly: false };
+  const market = { synthetic: false, closed: false, news: [], better: 'buy', against: false };
+  const pass = (t, m) => isStrict({ strict: strictChecks({ ...trade, ...t }, { ...market, ...m }) });
+  assert.equal(pass(), true);
+  assert.equal(pass({}, { better: null }), true);
+  for (const t of [{ grade: 'B' }, { agree: 2 }, { frame: '15m' }, { costly: true }, { side: 'sell' }]) assert.equal(pass(t), false, JSON.stringify(t));
+  // News that did not load is not the same as no news.
+  for (const m of [{ synthetic: true }, { closed: true }, { news: null }, { news: [{}] }, { better: null, against: true }]) assert.equal(pass({}, m), false, JSON.stringify(m));
+  assert.equal(isStrict({}), false);
+});
+
+test('every chart tool votes on finished candles and never looks ahead', async () => {
+  const { toolList, toolTable, toolVotes } = await import('../shared/trading/tools.js');
+  let seed = 7;
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const make = (drift) => { let p = 100; return Array.from({ length: 1500 }, (_, i) => { const open = p; p += (random() - 0.5) * 0.6 + drift; return { time: i * 3_600_000, open, close: p, high: Math.max(open, p) + random() * 0.2, low: Math.min(open, p) - random() * 0.2 }; }); };
+  const c = make(0);
+  const all = toolVotes(c);
+  assert.deepEqual(Object.keys(all).sort(), toolList.map((t) => t.id).sort());
+  for (const [id, v] of Object.entries(all)) {
+    assert.equal(v.length, c.length, id);
+    assert.ok(v.every((x) => x === 1 || x === 0 || x === -1), id);
+    assert.ok(v.some((x) => x === 1) && v.some((x) => x === -1), `${id} votes both ways`);
+  }
+  // Cutting the future off must not change a vote.
+  for (const n of [280, 651, 1400]) {
+    const cut = toolVotes(c.slice(0, n));
+    for (const id of Object.keys(all)) assert.equal(cut[id].at(-1), all[id][n - 1], `${id} at ${n}`);
+  }
+  const up = toolVotes(make(0.3));
+  for (const id of ['ma200', 'averages', 'cloud', 'supertrend', 'adx', 'rsi']) assert.equal(up[id].at(-1), 1, id);
+  const table = toolTable({ '1h': c, '4h': c.slice(0, 50) });
+  assert.deepEqual(table.frames, ['1h']);
+  assert.ok(table.buy + table.sell <= table.total && table.total === toolList.length);
+  assert.equal(toolTable({}), null);
+});

@@ -1,6 +1,6 @@
 // The main page: drop in screenshots, get the trade explained.
 import { $, host, go, h, call, keep, remember, post } from './ui.js';
-import { showAnalysis, showMessage, showQuick, showReading, showScan, showScanning } from './analysis.js';
+import { setStrict, strictSearch, showAnalysis, showMessage, showQuick, showReading, showScan, showScanning } from './analysis.js';
 
 const MAX = 4;
 const frames = ['Timeframe: read it for me', '1m', '5m', '15m', '30m', '1h', '2h', '4h', '1D', '1W', '1M'];
@@ -169,6 +169,15 @@ async function scan() {
   showShots();
 }
 
+// Every tested market at once, for a trade that passes all the strict checks.
+async function search() {
+  const mine = ++turn;
+  busy = false;
+  $('scan-go').disabled = false;
+  showShots();
+  await strictSearch(() => mine !== turn);
+}
+
 // The short list is there at once. The full one replaces it when it arrives.
 async function fillMarkets() {
   try {
@@ -204,6 +213,9 @@ export function setupAnalyse() {
   $('file').addEventListener('change', (e) => { const files = [...e.target.files]; e.target.value = ''; add(files); });
   $('ask-ai').addEventListener('submit', (e) => { e.preventDefault(); run(); });
   $('scan').addEventListener('submit', (e) => { e.preventDefault(); scan(); });
+  $('strict').checked = remember('strict', false) === true;
+  $('strict').addEventListener('change', (e) => setStrict(e.target.checked));
+  $('strict-go').addEventListener('click', search);
   fillMarkets();
   addEventListener('paste', (e) => {
     if (!here()) return;

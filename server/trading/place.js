@@ -4,6 +4,8 @@ import { orderFor, stateOf, tooFar, watchPlan } from '../../shared/trading/plan.
 import { bestTimeframe, findSwings, lastBreak, readAction } from '../../shared/trading/action.js';
 import history from '../../shared/trading/history.js';
 import { pastOf } from '../../shared/trading/winrate.js';
+import { isStrict, strictChecks } from '../../shared/trading/strict.js';
+import { toolTable } from '../../shared/trading/tools.js';
 import { grader } from '../../shared/trading/grade.js';
 import { fundamentalView } from '../../shared/trading/view.js';
 import { checkPosition, findTrades } from '../../shared/trading/models.js';
@@ -134,7 +136,9 @@ function levelTrade(side, { action, today, spread }) {
 // The best buy and the best sell always come first, then the next nearest ones that do not fight the trend.
 function pickTrades(all) {
   const first = ['buy', 'sell'].map((s) => all.find((t) => t.side === s)).filter(Boolean);
-  return [...first, ...all.filter((t) => !first.includes(t) && t.trend >= 0 && !t.costly).slice(0, 6)];
+  const rest = all.filter((t) => !first.includes(t) && t.trend >= 0 && !t.costly);
+  // Strict mode must never miss one that passes because six others came before it.
+  return [...first, ...rest.filter((t, i) => i < 6 || isStrict(t))];
 }
 
 const currenciesIn = (name) => {
@@ -153,6 +157,7 @@ export async function place(analysis, { market, images, news, today: facts = {} 
   let charts = {};
   let mine = null;
   let view = null;
+  let tools = null;
   try {
     const { groups, problem } = await markets();
     const found = market ? { id: market.symbol, frames: groups.find((g) => g.symbols.some((s) => s.id === market.symbol))?.frames ?? [] } : findMarket(groups, analysis.instrument);
@@ -168,6 +173,7 @@ export async function place(analysis, { market, images, news, today: facts = {} 
       const packed = pack(found.id, frame, data);
       const looked = await scan(found.id, found.frames, data.digits);
       times = looked.times;
+      tools = toolTable(looked.byFrame);
       view = fundamentalView(data.symbol, facts);
       // The pictures use the clearest timeframe. If none is clear, they stay on the one that was sent.
       const use = times.best && times.best !== frame ? await candles(found.id, times.best).catch(() => null) : null;
@@ -184,6 +190,8 @@ export async function place(analysis, { market, images, news, today: facts = {} 
         }
         if (!charts[today.frame]) charts[today.frame] = chartFor(found.id, today.frame, (use ?? data).candles, data);
       }
+      const about = { synthetic: Boolean(data.synthetic), closed: Boolean(data.closed), better: action?.better, against: action?.against, news: news ? newsFor(news, currenciesIn(data.symbol), 4) : null };
+      trades = trades.map((t) => ({ ...t, strict: strictChecks(t, about) }));
       const own = analysis.position;
       // A misread number must not be judged as if it were a real trade.
       if (own?.shown && own.entry > 0 && Math.abs(own.entry - last) < range * 40 && [own.stop, own.target].every((x) => !x || Math.abs(x - last) < range * 80)) {
@@ -209,7 +217,7 @@ export async function place(analysis, { market, images, news, today: facts = {} 
     // A buy stop sits above the price, so its stop loss may be above the price too.
     return [{ ...s, pro, order, state: order === 'stop' ? 'waiting' : stateOf(s.direction, s.plan, live.last) }];
   });
-  if (action) return { ...analysis, setups, live, why, watch: null, action, today, times, charts, mine, view, trades: pickTrades(trades) };
+  if (action) return { ...analysis, setups, live, why, watch: null, action, today, times, charts, mine, view, tools, trades: pickTrades(trades) };
   if (setups.some((s) => s.plan)) return { ...analysis, setups, live, why, watch: null };
 
   // Nothing to place now, so show what would start a trade instead.
