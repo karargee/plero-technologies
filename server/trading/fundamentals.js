@@ -7,7 +7,7 @@
 //   Currency strength: worked out from Deriv prices.
 // And for Deriv synthetics, where none of that applies: how spikes and movement really behave.
 import { parseCsv } from '../../shared/trading/journal.js';
-import { spikeStats, strengthOf } from '../../shared/trading/numbers.js';
+import { randomTest, spikeStats, strengthOf } from '../../shared/trading/numbers.js';
 import { UserError } from '../../shared/trading/errors.js';
 import { cached, candles, derivList, derivTicks } from './market.js';
 
@@ -198,4 +198,12 @@ export async function spikes(symbol) {
   const average = Number(name.match(/\d+/)?.[0]);
   if (!average) throw new UserError('Choose a Boom or Crash index.', 404);
   return cached(`spikes ${symbol}`, 20_000, async () => ({ symbol, name, average, ...spikeStats(await derivTicks(symbol, 5), /boom/i.test(name) ? 1 : -1) }));
+}
+
+/** Looks for patterns in the last 10,000 ticks of a synthetic index. */
+export async function pattern(symbol) {
+  const info = (await derivList()).find((s) => s.underlying_symbol === symbol && s.market === 'synthetic_index');
+  if (!info) throw new UserError('Choose a Deriv synthetic index.', 404);
+  const digits = Math.max(0, Math.round(-Math.log10(info.pip_size)));
+  return cached(`pattern ${symbol}`, 60_000, async () => ({ name: info.underlying_symbol_name, ...randomTest((await derivTicks(symbol, 5)).prices, digits) }));
 }

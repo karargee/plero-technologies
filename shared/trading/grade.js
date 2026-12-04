@@ -1,13 +1,11 @@
-// Grades a trade by the combinations that held up when they were tested on past prices.
+// Grades a trade by how much lines up behind it.
 //   A: a fresh zone with the trend at an area that has held before, or a top-down swing on the 4h chart.
 //   B: a fresh zone with the trend, or another 4h trade with the trend.
 //   C: everything else.
-// Single checks such as round numbers or one candle shape made no lasting difference, so they do not count.
+// Over more than ten years A was the best of them only since 2018. It lost from 2012 to 2017, so a grade is a
+// measure of care, not of profit. shared/trading/winrate.js holds the numbers.
 import { background, factorsAt } from './factors.js';
 import { flip } from './models.js';
-
-/** [trades, % won, average for every 1 risked, how far chance could move it], aiming for 2 to 1, cheap spread paid. */
-export const gradeRecords = { area: [205, 42, 0.23, 0.21], swing: [220, 37, 0.07, 0.2] };
 
 /** Returns a function that grades one trade. byFrame must hold the daily candles. */
 export function grader(byFrame, synthetic) {
@@ -26,7 +24,7 @@ export function grader(byFrame, synthetic) {
     const held = t.model === 'zone' && t.trend > 0 && area;
     return {
       grade: held || swing ? 'A' : t.trend > 0 && (t.model === 'zone' || t.frame === '4h') ? 'B' : 'C',
-      ...(held ? { record: gradeRecords.area } : swing ? { record: gradeRecords.swing, engulf: !t.ready } : {}),
+      engulf: swing && !held && !t.ready,
       agree, touches: zoneAt?.touches ?? 0, pattern: t.ready && f.pattern,
     };
   };

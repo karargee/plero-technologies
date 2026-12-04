@@ -66,6 +66,16 @@
       <p>No strategy wins every time. These rules are how professionals stay in the game when they lose.</p>
       <ol id="proRules"></ol>
     </details>
+    <section class="panel winrates">
+      <h2>Win rates from past years</h2>
+      <p>Choose a market and see how each method really did, year by year. These are counted, not guessed.</p>
+      <div class="bar">
+        <label class="pick">Market <select id="w-market"><option value="">All 12 markets</option></select></label>
+        <label class="pick">Chart <select id="w-frame"><option value="">1h and 4h</option><option>1h</option><option>4h</option></select></label>
+        <label class="pick">Trades <select id="w-trend"><option value="with">with the trend</option><option value="other">against it or unclear</option><option value="">all</option></select></label>
+      </div>
+      <div id="w-out"><div class="wait"></div></div>
+    </section>
     <p class="hint" id="marketNote" hidden></p>
     <p class="hint">Open one to see its rules and where it fails.</p>
     <div class="library" id="library"></div>
@@ -112,7 +122,7 @@
     </div>
 
     <div id="f-synthetic" class="funda" hidden>
-      <section class="panel wide warn"><h2>News does not move these</h2><p>Deriv synthetic prices come from a random number generator. No news, interest rate or session affects them, and nothing can predict the next move. These tools show how much they move and how often they spike, so you can choose a sensible size and stop loss.</p></section>
+      <section class="panel wide warn"><h2>News does not move these</h2><p>Deriv synthetic prices come from a random number generator. No news, interest rate or session affects them, and nothing we tested can predict the next move. These tools show how much they move and how often they spike, so you can choose a sensible size and stop loss.</p></section>
       <section class="panel wide"><h2>Boom and Crash spikes</h2>
         <label class="pick">Index <select id="s-index"><option value="BOOM1000">Boom 1000</option><option value="BOOM900">Boom 900</option><option value="BOOM600">Boom 600</option><option value="BOOM500">Boom 500</option><option value="BOOM300N">Boom 300</option><option value="CRASH1000">Crash 1000</option><option value="CRASH900">Crash 900</option><option value="CRASH600">Crash 600</option><option value="CRASH500">Crash 500</option><option value="CRASH300N">Crash 300</option></select></label>
         <div id="s-spikes"><div class="wait"></div></div></section>
@@ -120,6 +130,34 @@
       <section class="panel"><h2>How far Volatility indices move</h2>
         <div class="pairing"><select id="s-vol" aria-label="Index"></select><select id="s-minutes" aria-label="Time"><option value="5">in 5 minutes</option><option value="15">in 15 minutes</option><option value="60" selected>in 1 hour</option><option value="240">in 4 hours</option><option value="1440">in 1 day</option></select></div>
         <div id="s-move" class="answer"><div class="wait"></div></div></section>
+      <section class="panel wide"><h2>Can the next tick be predicted?</h2>
+        <p>People sell bots and "cracked" algorithms for these indices. Test it yourself: this looks for patterns in the last 10,000 real ticks.</p>
+        <div class="bar"><label class="pick">Index <select id="p-index"><option value="R_75">Volatility 75</option><option value="R_100">Volatility 100</option><option value="R_50">Volatility 50</option><option value="R_25">Volatility 25</option><option value="R_10">Volatility 10</option><option value="1HZ100V">Volatility 100 (1s)</option><option value="1HZ75V">Volatility 75 (1s)</option><option value="stpRNG">Step Index</option><option value="JD50">Jump 50</option><option value="BOOM1000">Boom 1000</option><option value="CRASH1000">Crash 1000</option></select></label>
+        <button class="btn main" id="p-go" type="button">Look for a pattern</button></div>
+        <div id="p-result" aria-live="polite"></div></section>
+      <section class="panel wide"><h2>Bot tester</h2>
+        <p>See what a bot's money plan does before you risk anything. It plays your settings 3,000 times.</p>
+        <form id="b-form" class="sizes bot">
+          <label>Money in account<input type="number" id="b-account" inputmode="decimal" min="1" step="any" value="100"></label>
+          <label>First stake<input type="number" id="b-stake" inputmode="decimal" min="0.01" step="any" value="1"></label>
+          <label>Money plan<select id="b-plan"></select></label>
+          <label>Chance of winning a trade, %<input type="number" id="b-chance" inputmode="decimal" min="1" max="99" step="any" value="50"></label>
+          <label>Profit when it wins, % of stake<input type="number" id="b-payout" inputmode="decimal" min="1" max="10000" step="any" value="95"></label>
+          <label>Number of trades<input type="number" id="b-trades" inputmode="numeric" min="1" max="2000" step="1" value="300"></label>
+          <label>Stop after losing (0 for none)<input type="number" id="b-stop" inputmode="decimal" min="0" step="any" value="0"></label>
+          <label>Stop after winning (0 for none)<input type="number" id="b-take" inputmode="decimal" min="0" step="any" value="0"></label>
+        </form>
+        <div id="b-out" aria-live="polite"></div></section>
+      <section class="panel wide"><h2>How to use a bot safely</h2>
+        <ol class="howto">
+          <li><b>Use Deriv's own bot.</b> Deriv Bot is free and needs no coding. Open it from <a href="https://deriv.com/trading-platforms/deriv-bot" target="_blank" rel="noopener noreferrer">deriv.com</a>, not from a link someone sends you.</li>
+          <li><b>Switch to your demo account first.</b> Check that the account shown at the top says demo.</li>
+          <li><b>Build it or import one.</b> Choose Quick strategy, or Import in Bot Builder for a bot file. Read every block of a file you did not make.</li>
+          <li><b>Set a small stake, a loss limit and a profit limit</b> before you press Run. Try the same numbers in the tester above.</li>
+          <li><b>Let it run on demo for at least a few hundred trades.</b> Then compare the result with the tester.</li>
+          <li><b>Only then use money you can afford to lose</b>, and stay near it while it runs.</li>
+        </ol>
+        <p class="late">Never give anyone your Deriv password or an API token. A token can let its holder trade your account. Nobody has a bot that always wins on these indices, and Plero does not sell one.</p></section>
     </div>
   </section>
 

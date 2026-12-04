@@ -77,8 +77,19 @@ export function showPictures(skip = 0) {
 
 /* ---------- Buy and sell, side by side ---------- */
 
-const grades = { A: 'the kind that did best in our tests', B: 'with the trend, but a weaker record', C: 'no edge in our tests, so be careful' };
-const tested = ([n, won, avg]) => `In our tests this kind of trade won ${won}% of ${n.toLocaleString('en-US')} trades and averaged ${avg > 0 ? '+' : avg < 0 ? '−' : ''}${Math.abs(avg).toFixed(2)} for every 1 risked.`;
+const grades = { A: 'the most things line up', B: 'with the trend, but fewer things line up', C: 'little lines up, so be careful' };
+
+const per = (n) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toFixed(2)}`;
+
+/** How this kind of trade really ended in past years, beside what it needs to break even. */
+export function pastPanel(p, title) {
+  if (!p) return h('section', { class: 'past' }, h('h4', {}, title), h('p', {}, 'There is no long price history for this market, so no win rate can be given.'));
+  const ahead = p.average > 0;
+  return h('section', { class: 'past' }, h('h4', {}, title),
+    h('div', { class: 'rate' }, h('strong', { class: ahead ? 'up' : 'down' }, `${p.won.toFixed(0)}%`), h('span', {}, `won of ${p.n.toLocaleString('en-US')} trades`)),
+    h('div', { class: 'meter', role: 'img', 'aria-label': `Won ${p.won.toFixed(0)}%, needs ${p.need.toFixed(0)}% to break even` }, h('i', { class: ahead ? 'gain' : 'loss', style: `width:${p.won}%` }), h('b', { style: `left:${p.need}%` })),
+    h('p', { class: 'hint' }, `The line is the ${p.need.toFixed(0)}% needed to break even at 2 to 1. Average result ${per(p.average)} for every 1 risked. It made money in ${p.good} of ${p.years} years.`));
+}
 
 function tradeBody(t, a) {
   const d = digitsFor(a.charts[t.frame]);
@@ -91,10 +102,11 @@ function tradeBody(t, a) {
     h('section', { class: `when ${when.ready ? 'ready' : ''}` }, h('h4', {}, 'When to enter'), h('b', {}, when.ready ? 'The signal is there now' : cap(when.state.toLowerCase())),
       h('ol', {}, when.steps.map(([text, done]) => h('li', { class: done ? 'done' : '' }, text, done && h('span', { class: 'sr' }, ' (done)'))))),
     h('dl', { class: 'orders' }, row(when.ready ? `${cap(t.side)} now, near` : 'Entry would be near', t.entry, ''), row('Stop loss (SL)', t.stop, 'loss'), t.targets.map((x, i) => row(`Take profit ${i + 1} (TP${i + 1})`, x.price, 'gain'))),
-    h('p', { class: 'hint' }, `Skip it if your broker's spread is more than ${price(t.maxSpread, d)}. In our tests, a spread above a tenth of the stop loss turned every method into a losing one.`),
+    pastPanel(t.past, 'How trades like this did in past years'),
+    t.past && h('p', { class: 'hint' }, `Counted on ${t.past.scope}, ${t.past.frame} chart, 2012 to 2022 and the last 12 months.${t.past.same ? '' : ` There is no long history for ${t.frame}, so it may be worse there.`}`),
+    h('p', { class: 'hint' }, `Skip it if your broker's spread is more than ${price(t.maxSpread, d)}, a tenth of the stop loss.`),
     h('h4', {}, `Reasons to ${t.side}`), list(good, 'for'),
     bad.length > 0 && [h('h4', {}, 'Reasons against it'), list(bad, 'against')],
-    h('p', { class: 'hint' }, tested(t.record)),
     h('button', { class: 'btn', type: 'button', onclick: () => planTrade({ market: a.today.symbol, side: t.direction, entry: t.entry, stop: t.stop, target: t.targets[1].price, note: `${t.name}, ${t.frame}` }) }, 'Save to my journal'),
   ];
 }
@@ -194,7 +206,7 @@ function bothSides(a) {
         ['Demand, Supply', 'Where price left fast before. Buyers may be waiting at demand and sellers at supply.'], ['White arrow', 'The route price must take for the idea to work. It is not a forecast.'],
       ].map(([k, v]) => h('div', {}, h('dt', {}, k), h('dd', {}, v)))),
       h('p', {}, 'Points come from fixed rules about structure, trend, momentum, zones, the fundamentals and your screenshot. They are not a chance of winning. Only finished candles count.'),
-      h('p', {}, 'Grades come from tests on 20 markets over the past year, with the spread paid, aiming for 2 to 1. Grade A won about 39% of 418 trades and averaged +0.14 for every 1 risked. That is promising, but the sample is small enough that it could be luck. Other trades were about even or slightly losing, and everything on 5 minute charts lost.'),
+      h('p', {}, 'The win rates are real. We ran every method over about 178,000 past entries on gold and 11 currency pairs, with the spread paid. They all won about a third of the time at 2 to 1, which is close to even before the spread and a small loss after it. Grade A did better from 2018 onwards, and worse from 2012 to 2017.'),
       h('p', {}, 'So no trade is sure. Use this to be patient, to enter at a planned price and to limit losses, not as a promise of profit.')),
     today.synthetic && h('p', { class: 'hint' }, /boom/i.test(today.symbol) ? 'Boom spikes upward without warning, and a spike can jump past the stop loss of a sell.' : /crash/i.test(today.symbol) ? 'Crash drops without warning, and a drop can jump past the stop loss of a buy.' : 'This index comes from a random number generator, so these marks have no proven edge on it.'),
     a.setups.length > 0 && h('details', { class: 'other' }, h('summary', {}, `${a.setups.length === 1 ? 'One more idea' : `${a.setups.length} more ideas`}`), a.setups.map((s) => setupRow(s, a))),

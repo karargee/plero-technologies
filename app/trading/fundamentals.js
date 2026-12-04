@@ -1,8 +1,8 @@
 // The fundamentals page: what moves currencies and gold, and how Deriv synthetics really behave.
-import { $, root, host, h, svg, call, price, signed, tone, keep, remember } from './ui.js';
+import { $, root, host, h, svg, call, pleroAtWork, price, signed, tone, keep, remember } from './ui.js';
 import { fundamentalView, reportMarkets } from '../../shared/trading/view.js';
 import { fundamentalPanel } from './analysis.js';
-import { sessions, spikeChance, usualMove } from '../../shared/trading/numbers.js';
+import { sessions, spikeChance, stakePlans, testBot, usualMove } from '../../shared/trading/numbers.js';
 
 const names = { USD: 'US dollar', EUR: 'Euro', GBP: 'British pound', JPY: 'Japanese yen', CHF: 'Swiss franc', AUD: 'Australian dollar', CAD: 'Canadian dollar', NZD: 'New Zealand dollar' };
 const missing = (what) => h('p', { class: 'hint' }, `${what} did not load. Try again in a few minutes.`);
@@ -207,6 +207,42 @@ async function loadMove() {
   }
 }
 
+async function lookForPattern() {
+  const go = $('p-go');
+  go.disabled = true;
+  $('p-result').replaceChildren(pleroAtWork('Plero is reading 10,000 ticks'));
+  try {
+    const d = await call(`/api/trading/pattern?symbol=${$('p-index').value}`);
+    $('p-result').replaceChildren(h('h3', {}, d.odd ? `${d.odd} of ${d.tests.length} tests look unusual` : 'No pattern found'),
+      h('p', {}, d.odd ? 'One unusual result among many tests still happens by luck. Run it again later: a real pattern would still be there.' : `Everything in the last ${d.ticks.toLocaleString('en-US')} ticks of ${d.name} is what pure chance gives.`),
+      h('div', { class: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Test'), ['Seen', 'Pure chance', 'Normal wobble', ''].map((x) => h('th', { class: 'n' }, x)))),
+        h('tbody', {}, d.tests.map((t) => h('tr', {}, h('td', {}, t.name), h('td', { class: 'n' }, `${t.got.toFixed(1)}%`), h('td', { class: 'n' }, `${t.chance.toFixed(1)}%`), h('td', { class: 'n' }, `± ${t.room.toFixed(1)}%`), h('td', { class: 'n' }, t.odd ? 'Unusual' : 'Normal')))))),
+      h('p', { class: 'hint' }, 'Deriv says its prices come from a secure random number generator that outside firms check. We also tested 400,000 ticks on 10 indices and found nothing that could be used.'));
+  } catch (err) {
+    $('p-result').replaceChildren(h('p', { class: 'hint error' }, err.message));
+  }
+  go.disabled = false;
+}
+
+function runBot() {
+  const n = (id) => Number($(id).value);
+  const s = { account: n('b-account'), stake: n('b-stake'), plan: $('b-plan').value, chance: n('b-chance'), payout: n('b-payout'), trades: Math.min(2000, Math.round(n('b-trades'))), stopLoss: n('b-stop'), takeProfit: n('b-take') };
+  const out = $('b-out');
+  if (!(s.account > 0 && s.stake > 0 && s.stake <= s.account && s.chance > 0 && s.chance < 100 && s.payout > 0 && s.trades > 0)) return out.replaceChildren(h('p', { class: 'hint' }, 'Fill in the boxes. The first stake cannot be more than the account.'));
+  const r = testBot(s);
+  const money = (v) => v.toLocaleString('en-US', { maximumFractionDigits: 2 });
+  const most = r.paths.reduce((m, p) => p.reduce((a, b) => Math.max(a, b), m), s.account * 1.2);
+  const long = Math.max(...r.paths.map((p) => p.length), 2);
+  const tile = (k, v, more, cls) => h('div', {}, h('dt', {}, k), h('dd', { class: cls }, v), h('small', {}, more));
+  out.replaceChildren(
+    h('p', { class: 'lead' }, r.edge < -0.0005 ? `On average this loses ${money(-100 * r.edge)} for every 100 staked. You would need to win ${r.need.toFixed(1)}% of trades to break even, and no money plan changes that.` : r.edge > 0.0005 ? `With these numbers each 100 staked gains ${money(100 * r.edge)} on average. Make sure the chance of winning is real: it must come from hundreds of trades, not from a seller.` : 'On average these numbers break even.'),
+    h('dl', { class: 'tiles' }, tile('Cannot pay the next stake', `${r.broke.toFixed(0)}%`, 'of the runs ended this way', r.broke > 5 ? 'down' : ''), tile('Ends ahead', `${r.ahead.toFixed(0)}%`, 'of the runs'), tile('Middle result', money(r.middle), `from ${money(s.account)}. The average is ${money(r.average)}`, tone(r.middle - s.account)), tile('Biggest stake used', money(r.biggest), `the first one was ${money(s.stake)}`)),
+    svg('svg', { class: 'paths', viewBox: '0 0 1000 260', preserveAspectRatio: 'none', role: 'img', 'aria-label': `Forty example runs of this bot. ${r.broke.toFixed(0)}% could not pay the next stake.` },
+      svg('line', { x1: 0, x2: 1000, y1: 255 - (s.account / most) * 250, y2: 255 - (s.account / most) * 250, stroke: 'var(--soft)', 'stroke-dasharray': '6 6', 'stroke-width': 1.5, 'vector-effect': 'non-scaling-stroke' }),
+      r.paths.map((p) => svg('polyline', { points: p.map((m, i) => `${((i * 1000) / (long - 1)).toFixed(1)},${(255 - (m / most) * 250).toFixed(1)}`).join(' '), fill: 'none', stroke: p.at(-1) > s.account ? 'var(--up)' : 'var(--down)', 'stroke-width': 1.4, opacity: 0.55, 'vector-effect': 'non-scaling-stroke' }))),
+    h('p', { class: 'hint' }, 'Forty of the runs. The dotted line is the money you start with.', s.plan === 'martingale' && ' Martingale wins small amounts many times, then one losing streak takes them all back and more.'));
+}
+
 /* ---------- Start ---------- */
 
 function tab(which) {
@@ -245,6 +281,13 @@ export function setupFundamentals() {
   for (const id of ['f-a', 'f-b']) $(id).addEventListener('change', () => data && showPair());
   $('s-index').addEventListener('change', loadSpikes);
   $('s-ticks').addEventListener('input', showChance);
+  $('b-plan').append(...Object.entries(stakePlans).map(([id, name]) => h('option', { value: id }, name)));
+  $('b-plan').value = 'martingale';
+  let typing;
+  $('b-form').addEventListener('input', () => { clearTimeout(typing); typing = setTimeout(runBot, 250); });
+  $('b-form').addEventListener('submit', (e) => { e.preventDefault(); runBot(); });
+  runBot();
+  $('p-go').addEventListener('click', lookForPattern);
   for (const id of ['s-vol', 's-minutes']) $(id).addEventListener('change', loadMove);
   setInterval(refresh, 60_000);
   root.ownerDocument.addEventListener('visibilitychange', refresh);

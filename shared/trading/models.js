@@ -29,7 +29,13 @@ export function prepare(c) {
 // Turning points that were already known at candle i, newest first, no older than `back`.
 function known(list, i, back) {
   const out = [];
-  for (let k = list.length - 1; k >= 0 && list[k].i >= i - back; k--) if (list[k].i <= i - REACH) out.push(list[k]);
+  let from = 0; // the first one that was not known yet
+  for (let to = list.length; from < to;) {
+    const mid = (from + to) >> 1;
+    if (list[mid].i <= i - REACH) from = mid + 1;
+    else to = mid;
+  }
+  for (let k = from - 1; k >= 0 && list[k].i >= i - back; k--) out.push(list[k]);
   return out;
 }
 
@@ -39,6 +45,33 @@ const lowest = (c, from, to) => {
   for (let k = Math.max(0, from); k <= to; k++) v = Math.min(v, c[k].low);
   return v;
 };
+
+// Fresh body levels under the price at candle `to`, newest first.
+function bodyLevels(c, range, to) {
+  const out = [];
+  const floor = new Float64Array(to + 2); // the lowest wick from each candle up to `to`
+  floor[to + 1] = Infinity;
+  for (let k = to; k >= Math.max(1, to - 160); k--) floor[k] = Math.min(floor[k + 1], c[k].low);
+  for (let k = to - 4; k > Math.max(20, to - 150); k--) {
+    const price = c[k].close;
+    const a = range[k];
+    if (!a || price >= c[to].close) continue;
+    const [b, n] = [c[k - 1].close, c[k + 1].close];
+    // Support: the close line makes a V, and price left with strength.
+    const v = price < b && price <= n && Math.max(n, c[k + 2].close, c[k + 3].close) - price > a * 1.2;
+    if (v) {
+      if (floor[k + 4] > price && Math.min(c[k + 1].low, c[k + 2].low, c[k + 3].low) > price - a * 0.5) out.push({ i: k, price });
+      continue;
+    }
+    // Resistance that became support: the close line made an A, and a later candle closed above it.
+    if (price > b && price >= n && price - Math.min(n, c[k + 2].close, c[k + 3].close) > a * 0.8) {
+      let broke = -1;
+      for (let j = k + 4; j <= to; j++) if (c[j].close > price + a * 0.3) { broke = j; break; }
+      if (broke > 0 && broke < to - 1 && floor[broke + 1] > price) out.push({ i: k, price });
+    }
+  }
+  return out;
+}
 
 // Each returns null, or { stop, level, line } for a buy at the close of candle i.
 const rules = {
@@ -141,6 +174,21 @@ const rules = {
     return null;
   },
 
+  // Body levels (the Malaysian support and resistance method): a level is the close where the line chart
+  // turned, not the tip of a wick. It is fresh until a wick touches it, and only its first touch counts.
+  // An old top that was closed through and is touched from above works the same way.
+  level({ c, range }, i) {
+    const a = range[i];
+    if (!strong(c[i])) return null;
+    const low = lowest(c, i - 1, i);
+    for (const l of bodyLevels(c, range, i - 2)) {
+      // A wick may pass the level, but no candle may close through it.
+      if (low > l.price || low < l.price - a * 0.9 || c[i - 1].close < l.price || c[i].close < l.price + a * 0.1) continue;
+      return { stop: low - a * 0.25, level: l.price, line: [[l.i, l.price], [i, l.price]] };
+    }
+    return null;
+  },
+
   // In a trend, price rests back to its 20 average and carries on.
   pullback({ c, range, fast, slow }, i) {
     const a = range[i];
@@ -167,6 +215,7 @@ const rules = {
 };
 
 export const modelNames = {
+  level: 'Fresh body level',
   retest: 'Breakout and retest', trendline: 'Trendline bounce', counterline: 'Counter-trendline break', zone: 'Supply and demand zone',
   sweep: 'Liquidity sweep', pullback: 'Pullback to the average', breakout: 'Range breakout',
 };
@@ -184,16 +233,8 @@ export function entriesAt(ready, i) {
   });
 }
 
-/*
- * How each method did on past prices, with the bigger trend, on 15 minutes and above, where the spread was
- * under a tenth of the stop. 20 markets, December 2025 to December 2026, aiming for 2 to 1, spread paid.
- * [trades, % won, average result for every 1 risked, how far chance alone could move that average]
- */
-export const records = {
-  zone: [600, 39, 0.1, 0.12], retest: [1674, 35, -0.01, 0.07], counterline: [4529, 34, -0.02, 0.04], sweep: [1378, 33, -0.05, 0.08],
-  breakout: [2696, 33, -0.05, 0.05], trendline: [3308, 33, -0.06, 0.05], pullback: [4656, 33, -0.06, 0.04],
-};
-const quality = { zone: 24, retest: 12, counterline: 11, sweep: 7, breakout: 7, trendline: 6, pullback: 5 };
+// Which method speaks first when several are close. None has a proven edge, so these are only a tidy order.
+const quality = { level: 10, zone: 24, retest: 12, counterline: 11, sweep: 7, breakout: 7, trendline: 6, pullback: 5 };
 
 // Buys that have not happened yet: where price must come back to first. near: the price to wait for.
 // cancel: a close below it ends the idea.
@@ -212,6 +253,7 @@ function waitingAt(p, i) {
     if (near - end > a * 2.5 || near - end < a * 0.2 || lowest(c, k + 4, i) <= near) continue;
     add('zone', near, end, end - a * 0.2, { zone: [near, end, k] });
   }
+  for (const l of bodyLevels(c, range, i)) add('level', l.price, l.price - a * 0.3, l.price - a * 0.9, { line: [[l.i, l.price], [i, l.price]] });
   for (const h of known(highs, i, 90)) {
     let broke = -1;
     for (let k = h.i + REACH + 1; k <= i; k++) if (c[k].close > h.price + a * 0.15) { broke = k; break; }
@@ -276,7 +318,7 @@ export function findTrades(byFrame, digits, spread = 0, grade = () => ({ grade: 
       const make = (t, ready, entry) => {
         const risk = entry - t.stop;
         const real = (n) => tidy(n * sign);
-        // Where the spread is over a tenth of the stop, every method lost money in our tests.
+        // Where the spread is over a tenth of the stop, it costs more than any method makes.
         const costly = spread > risk * 0.1;
         const trend = way * sign;
         const marked = grade({ ...t, ready, trend, frame }, { p, i, flipped: sign < 0 });
@@ -284,7 +326,7 @@ export function findTrades(byFrame, digits, spread = 0, grade = () => ({ grade: 
           id: `${frame}-${t.model}-${sign > 0 ? 'buy' : 'sell'}-${real(entry)}`, side: sign > 0 ? 'buy' : 'sell', direction: sign > 0 ? 'long' : 'short',
           frame, bigger: bigger[frame], model: t.model, name: modelNames[t.model], ready, costly, trend, away: ready ? 0 : t.away, reached: ready || Boolean(t.reached),
           entry: real(entry), stop: real(t.stop), targets: [1, 2].map((r) => ({ r, price: real(entry + risk * r) })), maxSpread: tidy(risk * 0.1),
-          near: real(t.near ?? t.level), cancel: real(t.cancel ?? t.stop), record: records[t.model], ...marked,
+          near: real(t.near ?? t.level), cancel: real(t.cancel ?? t.stop), ...marked,
           line: t.line?.map(([k, v]) => [k, v * sign]), zone: t.zone && { near: t.zone[0] * sign, end: t.zone[1] * sign, i: t.zone[2] },
           score: (ready ? 40 : 0) + way * sign * 30 + quality[t.model] - (ready ? 0 : t.away * 8) - (costly ? 100 : 0) + ({ A: 60, B: 15 }[marked.grade] ?? 0),
         });

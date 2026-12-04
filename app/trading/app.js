@@ -8,6 +8,7 @@ import { researchReady, setupResearch } from './research.js';
 import { setupJournal, planTrade } from './journal.js';
 import { strategies } from '../../shared/trading/strategies.js';
 import { openFundamentals, setupFundamentals } from './fundamentals.js';
+import { openWinRates } from './winrates.js';
 import { showPictures } from './analysis.js';
 import { analyseReady, analyseShot, setupAnalyse } from './analyse.js';
 
@@ -36,6 +37,7 @@ export function showPage(page) {
   if (deep && page !== 'chart') setDepth(false); // stop drawing 3D nobody can see
   startLive();
   openFundamentals();
+  openWinRates();
 }
 // Links between the tools change page without reloading.
 root.addEventListener('click', (e) => {

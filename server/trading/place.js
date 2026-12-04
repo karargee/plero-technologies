@@ -2,6 +2,8 @@
 // checks each idea against them, and supplies the candles for the picture.
 import { orderFor, stateOf, tooFar, watchPlan } from '../../shared/trading/plan.js';
 import { bestTimeframe, findSwings, lastBreak, readAction } from '../../shared/trading/action.js';
+import history from '../../shared/trading/history.js';
+import { pastOf } from '../../shared/trading/winrate.js';
 import { grader } from '../../shared/trading/grade.js';
 import { fundamentalView } from '../../shared/trading/view.js';
 import { checkPosition, findTrades } from '../../shared/trading/models.js';
@@ -111,6 +113,24 @@ async function bothSides(today, all, frames, analysis, view) {
   };
 }
 
+// When no method finds a place near the price for one side, the nearest level still gives a picture. It is
+// always grade C, because only the level speaks for it.
+function levelTrade(side, { action, today, spread }) {
+  const a = action[side];
+  const sign = side === 'buy' ? 1 : -1;
+  const { near, end, kind } = a.zone;
+  const tidy = (n) => (today.digits === undefined ? Number(n.toPrecision(7)) : Number(n.toFixed(today.digits)));
+  const waiting = (today.last - near) * sign > 0;
+  const entry = waiting ? near : today.last;
+  const risk = Math.abs(entry - a.stop);
+  return {
+    id: `${today.frame}-level-only-${side}`, side, direction: a.direction, frame: today.frame, bigger: larger[today.frame] ?? '1D', model: 'near', name: kind === 'Untested area' ? 'Nearest area, not tested yet' : `Nearest ${kind.toLowerCase()}`,
+    ready: false, reached: !waiting, costly: spread > risk * 0.1, trend: 0, away: 0, agree: 0, touches: 0, grade: 'C',
+    entry: tidy(entry), stop: tidy(a.stop), targets: [1, 2].map((r) => ({ r, price: tidy(entry + sign * risk * r) })), maxSpread: tidy(risk * 0.1), near: tidy(near), cancel: tidy(end),
+    zone: { near, end, i: SHOWN - 16 }, past: null,
+  };
+}
+
 // The best buy and the best sell always come first, then the next nearest ones that do not fight the trend.
 function pickTrades(all) {
   const first = ['buy', 'sell'].map((s) => all.find((t) => t.side === s)).filter(Boolean);
@@ -154,8 +174,16 @@ export async function place(analysis, { market, images, news, today: facts = {} 
       today = use ? pack(found.id, times.best, use) : packed;
       action = await bothSides(today, (use ?? data).candles, found.frames, analysis, view);
       const searched = findTrades(looked.byFrame, data.digits, spreads[data.symbol], grader(looked.byFrame, Boolean(data.synthetic)));
-      trades = searched.map((t) => shift(t, looked.byFrame[t.frame].length));
+      trades = searched.map((t) => ({ ...shift(t, looked.byFrame[t.frame].length), past: data.synthetic ? null : pastOf(history, t, data.symbol) }));
       for (const f of new Set(trades.map((t) => t.frame))) charts[f] = chartFor(found.id, f, looked.byFrame[f], data);
+      if (action) {
+        for (const side of ['buy', 'sell']) {
+          if (trades.some((t) => t.side === side)) continue;
+          const t = levelTrade(side, { action, today, spread: spreads[data.symbol] ?? 0 });
+          if (Math.abs(t.entry - t.stop) > 0) trades.push({ ...t, past: data.synthetic ? null : pastOf(history, { ...t, model: undefined }, data.symbol) });
+        }
+        if (!charts[today.frame]) charts[today.frame] = chartFor(found.id, today.frame, (use ?? data).candles, data);
+      }
       const own = analysis.position;
       // A misread number must not be judged as if it were a real trade.
       if (own?.shown && own.entry > 0 && Math.abs(own.entry - last) < range * 40 && [own.stop, own.target].every((x) => !x || Math.abs(x - last) < range * 80)) {

@@ -145,6 +145,39 @@ export const guides: Guide[] = [
       { note: 'Plero Technologies is a payment agent, not an investment adviser. Nothing here is financial advice.' },
     ],
   },
+  {
+    slug: 'use-a-deriv-bot-safely',
+    title: 'How to use a trading bot on Deriv safely',
+    summary: 'Set up Deriv’s own free bot, test it on demo first, and avoid bot sellers and token scams.',
+    category: 'Trading basics',
+    minutes: 4,
+    body: [
+      { p: 'A bot places trades for you by rules you choose. It can save time and keep you disciplined, but it cannot predict Deriv’s synthetic indices. Their prices come from a random number generator.' },
+      { h: 'Set it up' },
+      {
+        ol: [
+          'Open Deriv Bot from the official Deriv website. It is free and needs no coding.',
+          'Switch to your demo account and check that the top of the page says demo.',
+          'Choose Quick strategy, or build your own with blocks. You can also import a bot file.',
+          'Set a small stake, a loss limit and a profit limit.',
+          'Press Run and let it make at least a few hundred demo trades.',
+          'Compare the result with our free bot tester under Trading, Fundamentals, Deriv synthetics.',
+        ],
+      },
+      { h: 'Be careful with Martingale' },
+      { p: 'Martingale doubles the stake after every loss. It wins small amounts often, then one losing streak can empty the account. Ten losses in a row turn a $1 stake into $1,024.' },
+      { h: 'Protect your account' },
+      {
+        ul: [
+          'Never share your Deriv password or an API token. A token can let someone else trade your account.',
+          'Do not buy a “cracked algorithm” or a bot that “always wins”. Nobody has one.',
+          'Read every block of a bot file before you run it.',
+          'Only use money you can afford to lose, and stay near the bot while it runs.',
+        ],
+      },
+      { note: 'Trading is risky, with or without a bot. Start on demo, and move to real money only if the demo results are good over hundreds of trades.' },
+    ],
+  },
 ]
 
 // ---------------------------------------------------------------------------

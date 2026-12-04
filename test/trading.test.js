@@ -10,15 +10,17 @@ import { buildPlan, finishAnalysis, orderFor, stateOf, watchPlan } from '../shar
 import { newTrade, closeTrade, summary, toCsv, fromCsv, merge } from '../shared/trading/journal.js';
 import { fromDeriv, fromTwelveData, groupDeriv } from '../server/trading/market.js';
 import { candleTable } from '../server/trading/claude.js';
+import pastYears from '../shared/trading/history.js';
+import { breakEven, pastOf, winRate } from '../shared/trading/winrate.js';
 import { grader } from '../shared/trading/grade.js';
 import { background, factorsAt, group } from '../shared/trading/factors.js';
 import { fundamentalView, reportMarkets } from '../shared/trading/view.js';
 import { brief, newsFor, readBis, readCalendar, readFeed, readPositions, readYields } from '../server/trading/fundamentals.js';
 import { findMarket, frameFor } from '../server/trading/place.js';
-import { sessions, spikeChance, spikeStats, strengthOf, usualMove } from '../shared/trading/numbers.js';
+import { randomTest, sessions, spikeChance, spikeStats, strengthOf, testBot, usualMove } from '../shared/trading/numbers.js';
 import * as gemini from '../server/trading/gemini.js';
 import { bestTimeframe, findSwings, lastBreak, readAction, structureOf } from '../shared/trading/action.js';
-import { checkPosition, entriesAt, findTrades, flip, modelNames, prepare, records } from '../shared/trading/models.js';
+import { checkPosition, entriesAt, findTrades, flip, modelNames, prepare } from '../shared/trading/models.js';
 import { atr, bollinger, ema, macd, readings, rsi, swingLevels } from '../shared/trading/indicators.js';
 
 const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
@@ -500,7 +502,6 @@ test('every entry method finds trades, and none of them can see the future', () 
     }
   }
   assert.deepEqual([...seen].sort(), Object.keys(modelNames).sort());
-  assert.deepEqual(Object.keys(records).sort(), Object.keys(modelNames).sort());
 });
 
 test('the search gives valid trades for both sides, and an upside-down market gives the mirror', () => {
@@ -583,7 +584,7 @@ test('grades follow the tested combinations and use finished days only', () => {
     const list = findTrades(f, 2, 0, grader(f));
     for (const t of list) {
       assert.ok('ABC'.includes(t.grade));
-      if (t.grade === 'A') { found += 1; assert.ok(t.record[0] < 400 && (t.trend > 0 || t.agree >= 2), t.id); }
+      if (t.grade === 'A') { found += 1; assert.ok(t.trend > 0 || t.agree >= 2, t.id); }
     }
     // A different candle for today, which is still forming, must not change any grade.
     const g = { ...f, '1D': [...f['1D'].slice(0, -1), { ...f['1D'].at(-1), close: 1, low: 1 }] };
@@ -591,4 +592,56 @@ test('grades follow the tested combinations and use finished days only', () => {
   }
   assert.ok(found > 0);
   assert.equal(factorsAt(prepare(days), 100, null, { trend: 1 }).trend, true);
+});
+
+test('win rates are counted correctly from the past', () => {
+  const small = { entries: 300, cost: 0.05, markets: {
+    'Gold/USD': { '1h': { zone: { with: { 2015: [100, 40, 1500], 2016: [100, 30, -1500] }, other: { 2015: [50, 10, -2000] } }, A: { with: { 2015: [20, 10, 900] } } } },
+    'EUR/USD': { '1h': { zone: { with: { 2015: [50, 20, 500] } } } },
+  } };
+  assert.equal(breakEven(small), 35);
+  const gold = winRate(small, { market: 'Gold/USD', model: 'zone', trend: 'with' });
+  assert.deepEqual([gold.n, gold.won, gold.average, gold.good, gold.byYear.length], [200, 35, 0, 1, 2]);
+  assert.equal(winRate(small).n, 300); // grade A trades are already counted under their own method
+  assert.equal(winRate(small, { model: 'A' }).n, 20);
+  assert.equal(winRate(small, { market: 'X' }), null);
+  assert.equal(pastOf(small, { frame: '1h', model: 'zone', trend: 1, grade: 'B' }, 'Gold/USD').scope, 'Gold/USD');
+  const few = pastOf(small, { frame: '15m', model: 'zone', trend: 1, grade: 'B' }, 'EUR/USD'); // 50 is too few
+  assert.deepEqual([few.scope, few.n, few.same], ['all 12 markets', 250, false]);
+  assert.equal(pastOf(small, { frame: '4h', model: 'sweep', trend: 1, grade: 'C' }, 'EUR/USD'), null);
+});
+
+test('the real history covers every method, and no method is shown as better than it was', () => {
+  const real = pastYears;
+  assert.equal(winRate(real).n, real.entries);
+  assert.equal(Object.keys(real.markets).length, 12);
+  for (const model of Object.keys(modelNames)) {
+    const r = winRate(real, { model });
+    assert.ok(r.n > 3000 && r.won > 28 && r.won < 38 && r.average < 0, model);
+  }
+});
+
+const dice = (seed) => { let s = seed; return () => (s = (s * 16807) % 2147483647) / 2147483647; };
+
+test('the pattern test passes pure chance and catches a real pattern', () => {
+  const rnd = dice(11);
+  const make = (next) => { const p = [1000]; let last = 1; for (let i = 0; i < 9999; i++) { last = next(last); p.push(+(p.at(-1) + last * (0.1 + rnd())).toFixed(2)); } return p; };
+  assert.equal(randomTest(make(() => (rnd() < 0.5 ? 1 : -1)), 2).odd, 0);
+  // Here the next move copies the last one 60% of the time, which is a pattern.
+  assert.ok(randomTest(make((l) => (rnd() < 0.6 ? l : -l)), 2).odd >= 3);
+  const digits = Array.from({ length: 5000 }, (_, i) => 100 + Math.floor(rnd() * 50) + (i % 3 ? Math.floor(rnd() * 10) / 10 : 0.7));
+  assert.ok(randomTest(digits, 1).tests.at(-1).odd);
+});
+
+test('the bot tester gives the results the arithmetic says it must', () => {
+  const base = { account: 1000, stake: 1, plan: 'same', chance: 50, payout: 95, trades: 200 };
+  const flat = testBot(base, 4000, dice(5));
+  assert.ok(Math.abs(flat.edge + 0.025) < 1e-9 && Math.abs(flat.need - 51.282) < 0.001);
+  assert.ok(Math.abs(flat.average - 995) < 1, String(flat.average)); // 200 trades at -2.5% of 1
+  assert.equal(flat.broke, 0);
+  const double = testBot({ ...base, account: 100, plan: 'martingale', trades: 300 }, 3000, dice(6));
+  assert.ok(double.broke > 50 && double.biggest > 20 && double.average < 100);
+  const safe = testBot({ ...base, stopLoss: 5 }, 500, dice(7));
+  assert.ok(safe.worst >= 994 && safe.stopped > 50);
+  assert.ok(testBot({ ...base, chance: 60 }, 500, dice(8)).ahead > 95);
 });
