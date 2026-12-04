@@ -3,7 +3,7 @@
 //   Interest rates and inflation: the Bank for International Settlements (BIS).
 //   US government rates: the US Treasury. Market fear: the VIX from Cboe.
 //   What big funds hold: the weekly report of the CFTC, the US futures regulator.
-//   Headlines: the public feeds of the Federal Reserve, the ECB, FXStreet and CNBC (title and link only).
+//   Headlines: the public feeds of the Federal Reserve, the ECB, investingLive, Investing.com, Action Forex and CNBC (title and link only).
 //   Currency strength: worked out from Deriv prices.
 // And for Deriv synthetics, where none of that applies: how spikes and movement really behave.
 import { parseCsv } from '../../shared/trading/journal.js';
@@ -132,7 +132,7 @@ const positions = () => cached('positions', 10_800_000, async () => {
 
 const feeds = [
   ['Federal Reserve', 'https://www.federalreserve.gov/feeds/press_monetary.xml'], ['European Central Bank', 'https://www.ecb.europa.eu/rss/press.html'],
-  ['FXStreet', 'https://www.fxstreet.com/rss/news'], ['CNBC', 'https://www.cnbc.com/id/10000664/device/rss/rss.html'],
+  ['investingLive', 'https://investinglive.com/feed/news'], ['Investing.com', 'https://www.investing.com/rss/news_1.rss'], ['Action Forex', 'https://www.actionforex.com/feed/'], ['CNBC', 'https://www.cnbc.com/id/10000664/device/rss/rss.html'],
 ];
 const plainText = (t) => t.replace(/^\s*<!\[CDATA\[|\]\]>\s*$/g, '').replace(/<[^>]*>/g, '').replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n))).replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
 
@@ -140,7 +140,8 @@ const plainText = (t) => t.replace(/^\s*<!\[CDATA\[|\]\]>\s*$/g, '').replace(/<[
 export function readFeed(source, xml) {
   return [...xml.matchAll(/<item[\s>][\s\S]*?<\/item>/g)].slice(0, 40).flatMap(([item]) => {
     const part = (tag) => plainText(new RegExp(`<${tag}[^>]*>([\\s\\S]*?)</${tag}>`).exec(item)?.[1] ?? '');
-    const time = Date.parse(part('pubDate'));
+    const when = part('pubDate');
+    const time = Date.parse(/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(when) ? `${when.replace(' ', 'T')}Z` : when); // some give no time zone and mean UTC
     const link = part('link');
     const title = part('title').slice(0, 160);
     return title && Number.isFinite(time) && /^https:\/\//.test(link) ? [{ source, title, link, time }] : [];

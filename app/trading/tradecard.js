@@ -72,13 +72,13 @@ export function whenFor(t, a) {
   const ready = t.ready && t.trend > 0 && !t.costly && !other && !a.action.against;
   return {
     ready,
-    state: ready ? 'SIGNAL IS THERE NOW' : t.ready ? t.costly ? 'SIGNAL, BUT THE SPREAD COSTS TOO MUCH' : (t.trend > 0 ? 'SIGNAL, BUT WEAKER SIDE' : 'SIGNAL, BUT NOT WITH THE TREND') : 'NOT YET, WAIT FOR PRICE',
+    state: ready ? 'SIGNAL IS THERE NOW' : t.ready ? t.costly ? 'SIGNAL, BUT THE SPREAD COSTS TOO MUCH' : (t.trend > 0 ? 'SIGNAL, BUT WEAKER SIDE' : 'SIGNAL, BUT NOT WITH THE TREND') : t.reached ? 'PRICE IS THERE, WAIT FOR THE CANDLE' : 'NOT YET, WAIT FOR PRICE',
     steps: t.ready ? [
       [`${t.name} at ${p(t.near)}`, true],
       [`A ${t.frame} candle closed ${buy ? 'up' : 'down'} from it, and strongly`, true],
       [`${ready ? 'Enter' : 'Entry would be'} near ${p(t.entry)}. Out if it reaches ${p(t.stop)}`, false],
     ] : [
-      [t.model === 'sweep' ? `Price ${buy ? 'dips under' : 'pokes above'} ${p(t.near)}` : `Price ${buy ? 'falls' : 'rises'} to ${p(t.near)}`, false],
+      [t.model === 'sweep' ? `Price ${buy ? 'dips under' : 'pokes above'} ${p(t.near)}` : `Price ${buy ? 'falls' : 'rises'} to ${p(t.near)}`, Boolean(t.reached)],
       [t.engulf ? `A ${t.frame} candle closes ${buy ? 'above the high' : 'below the low'} of the one before it` : `A ${t.frame} candle closes back ${buy ? 'above' : 'below'} it, ${buy ? 'green' : 'red'} and strong`, false],
       [`Then ${t.side}. Forget it if a candle closes ${buy ? 'below' : 'above'} ${p(t.cancel)}`, false],
     ],

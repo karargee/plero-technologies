@@ -513,7 +513,9 @@ test('the search gives valid trades for both sides, and an upside-down market gi
       const built = buildPlan(t.direction, t.entry, t.stop, t.targets.map((x) => x.price));
       assert.equal(built?.targets.length, 2, t.id);
       const last = f[t.frame].at(-1).close;
-      if (!t.ready) assert.ok((last - t.near) * (t.side === 'buy' ? 1 : -1) > -5, t.id);
+      const sign = t.side === 'buy' ? 1 : -1;
+      // Either price has still to come to it, or it is marked as reached. It is never already cancelled.
+      if (!t.ready) assert.ok(((last - t.near) * sign > 0 || t.reached) && (last - t.cancel) * sign > 0, t.id);
       assert.ok(t.maxSpread > 0);
     }
     const mirror = findTrades(Object.fromEntries(Object.entries(f).map(([k, c]) => [k, flip(c)])), 2);

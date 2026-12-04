@@ -242,7 +242,7 @@ function waitingAt(p, i) {
   return found.filter((f) => {
     const away = (last - f.near) / a;
     const risk = (f.near - f.stop) / a;
-    return away >= 0.1 && away <= 6 && risk >= 0.5 && risk <= 2.8;
+    return away >= 0.1 && away <= 4 && risk >= 0.5 && risk <= 2.8;
   }).map((f) => ({ ...f, away: (last - f.near) / a }));
 }
 
@@ -282,18 +282,23 @@ export function findTrades(byFrame, digits, spread = 0, grade = () => ({ grade: 
         const marked = grade({ ...t, ready, trend, frame }, { p, i, flipped: sign < 0 });
         all.push({
           id: `${frame}-${t.model}-${sign > 0 ? 'buy' : 'sell'}-${real(entry)}`, side: sign > 0 ? 'buy' : 'sell', direction: sign > 0 ? 'long' : 'short',
-          frame, bigger: bigger[frame], model: t.model, name: modelNames[t.model], ready, costly, trend, away: ready ? 0 : t.away,
+          frame, bigger: bigger[frame], model: t.model, name: modelNames[t.model], ready, costly, trend, away: ready ? 0 : t.away, reached: ready || Boolean(t.reached),
           entry: real(entry), stop: real(t.stop), targets: [1, 2].map((r) => ({ r, price: real(entry + risk * r) })), maxSpread: tidy(risk * 0.1),
           near: real(t.near ?? t.level), cancel: real(t.cancel ?? t.stop), record: records[t.model], ...marked,
           line: t.line?.map(([k, v]) => [k, v * sign]), zone: t.zone && { near: t.zone[0] * sign, end: t.zone[1] * sign, i: t.zone[2] },
-          score: (ready ? 40 : 0) + way * sign * 30 + quality[t.model] - (ready ? 0 : t.away * 4) - (costly ? 100 : 0) + ({ A: 60, B: 15 }[marked.grade] ?? 0),
+          score: (ready ? 40 : 0) + way * sign * 30 + quality[t.model] - (ready ? 0 : t.away * 8) - (costly ? 100 : 0) + ({ A: 60, B: 15 }[marked.grade] ?? 0),
         });
       };
       for (const e of entriesAt(p, i)) {
         // The moment has passed if price has already run, or has already hit the stop.
         if (now > e.stop + e.risk * 0.4 && now < e.entry + e.risk * 0.4) make(e, true, now);
       }
-      for (const w of waitingAt(p, i)) make(w, false, w.near);
+      for (const w of waitingAt(p, i)) {
+        // The newest candle is still open, but it may already have reached the place, or gone through it.
+        if (now <= w.cancel) continue;
+        const reached = Math.min(now, x.at(-1).low) <= w.near;
+        make({ ...w, reached, away: Math.max(0, (now - w.near) / p.range[i]) }, false, w.near);
+      }
     }
   }
   all.sort((a, b) => b.score - a.score);
