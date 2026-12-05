@@ -777,3 +777,13 @@ test('every trade is explained from its own numbers', async () => {
   assert.deepEqual(moneyFor(200, 1), { lose: 2, one: 2, two: 4, left: 198 });
   assert.equal(moneyFor(0, 1), null);
 });
+
+test('the bot feed is plain lines, and a market without prices says so', async () => {
+  const { botSignals } = await import('../server/trading/scan.js');
+  process.env.TRADING_OFFLINE = '1';
+  const text = await botSignals(['deriv:frxEURUSD', 'not:a-market', 'deriv:R_75'], { news: [] }).finally(() => delete process.env.TRADING_OFFLINE);
+  const lines = text.split('\n');
+  assert.match(lines[0], /^OK\|\d{10}$/);
+  // Unknown names are dropped, and each known one that could not be read gets an E line.
+  assert.deepEqual(lines.slice(1).map((l) => l.split('|').slice(0, 2).join('|')), ['E|deriv:frxEURUSD', 'E|deriv:R_75']);
+});
