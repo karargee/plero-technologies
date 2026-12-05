@@ -2,6 +2,7 @@
 // Every rule is written once, for a buy. A sell is the same rule on the chart turned upside down, so
 // both sides are always treated alike.
 import { atr, ema } from './indicators.js';
+import { poolAbove, smcNames, smcRules, smcWaiting } from './smc.js';
 
 const REACH = 3;
 
@@ -218,14 +219,17 @@ export const modelNames = {
   level: 'Fresh body level',
   retest: 'Breakout and retest', trendline: 'Trendline bounce', counterline: 'Counter-trendline break', zone: 'Supply and demand zone',
   sweep: 'Liquidity sweep', pullback: 'Pullback to the average', breakout: 'Range breakout',
+  ...smcNames,
 };
+// Some names say which side of the chart they use.
+const sellNames = { eqsweep: 'Equal highs sweep', pdl: 'Previous day high sweep' };
 
 /** The buys the rules see at the close of candle i. Give it prepare(flip(candles)) for sells. */
 export function entriesAt(ready, i) {
   const a = ready.range[i];
   if (!a || i < 60) return [];
   const entry = ready.c[i].close;
-  return Object.entries(rules).flatMap(([model, rule]) => {
+  return Object.entries({ ...rules, ...smcRules }).flatMap(([model, rule]) => {
     const hit = rule(ready, i);
     const risk = hit && entry - hit.stop;
     // A stop inside normal noise, or too far to be worth it, is not a precise entry.
@@ -234,7 +238,7 @@ export function entriesAt(ready, i) {
 }
 
 // Which method speaks first when several are close. None has a proven edge, so these are only a tidy order.
-const quality = { level: 10, zone: 24, retest: 12, counterline: 11, sweep: 7, breakout: 7, trendline: 6, pullback: 5 };
+const quality = { level: 10, zone: 24, retest: 12, counterline: 11, sweep: 7, breakout: 7, trendline: 6, pullback: 5, orderblock: 14, inducement: 14, breaker: 12, fvg: 9, choch: 9, ote: 9, eqsweep: 8, pdl: 8, asian: 6 };
 
 // Buys that have not happened yet: where price must come back to first. near: the price to wait for.
 // cancel: a close below it ends the idea.
@@ -281,6 +285,7 @@ function waitingAt(p, i) {
   for (const l of known(lows, i, 60)) {
     if (i - l.i >= 6 && lowest(c, l.i + 1, i) > l.price) add('sweep', l.price, l.price - a * 1.2, l.price - a * 0.9, { line: [[l.i, l.price], [i, l.price]] });
   }
+  smcWaiting(p, i, add);
   return found.filter((f) => {
     const away = (last - f.near) / a;
     const risk = (f.near - f.stop) / a;
@@ -321,12 +326,14 @@ export function findTrades(byFrame, digits, spread = 0, grade = () => ({ grade: 
         // Where the spread is over a tenth of the stop, it costs more than any method makes.
         const costly = spread > risk * 0.1;
         const trend = way * sign;
+        // Stops resting at equal highs (or lows, for a sell): price is often drawn to them.
+        const pool = poolAbove(p, i, entry);
         const marked = grade({ ...t, ready, trend, frame }, { p, i, flipped: sign < 0 });
         all.push({
           id: `${frame}-${t.model}-${sign > 0 ? 'buy' : 'sell'}-${real(entry)}`, side: sign > 0 ? 'buy' : 'sell', direction: sign > 0 ? 'long' : 'short',
-          frame, bigger: bigger[frame], model: t.model, name: modelNames[t.model], ready, costly, trend, away: ready ? 0 : t.away, reached: ready || Boolean(t.reached),
+          frame, bigger: bigger[frame], model: t.model, name: (sign < 0 && sellNames[t.model]) || modelNames[t.model], ready, costly, trend, away: ready ? 0 : t.away, reached: ready || Boolean(t.reached),
           entry: real(entry), stop: real(t.stop), targets: [1, 2].map((r) => ({ r, price: real(entry + risk * r) })), maxSpread: tidy(risk * 0.1),
-          near: real(t.near ?? t.level), cancel: real(t.cancel ?? t.stop), ...marked,
+          near: real(t.near ?? t.level), cancel: real(t.cancel ?? t.stop), ...marked, pool: pool === null ? null : real(pool),
           line: t.line?.map(([k, v]) => [k, v * sign]), zone: t.zone && { near: t.zone[0] * sign, end: t.zone[1] * sign, i: t.zone[2] },
           score: (ready ? 40 : 0) + way * sign * 30 + quality[t.model] - (ready ? 0 : t.away * 8) - (costly ? 100 : 0) + ({ A: 60, B: 15 }[marked.grade] ?? 0),
         });

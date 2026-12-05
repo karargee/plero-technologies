@@ -12,6 +12,15 @@ const story = {
   sweep: (b, p) => `There is an old ${b ? 'low' : 'high'} at ${p}. Many traders keep their stop losses just ${b ? 'under' : 'above'} it. When price runs past it, takes those stops and closes back, the move ${b ? 'down' : 'up'} was probably a trap.`,
   pullback: (b, p) => `The market is trending ${b ? 'up' : 'down'}, and ${p} is near its 20 candle average. Prices rarely move in a straight line. This trade joins the trend after a rest, at a better price.`,
   breakout: (b, p) => `Price was stuck in a narrow range, and ${p} is its ${b ? 'top' : 'bottom'}. A strong close outside it can start a new move.`,
+  fvg: (b, p) => `Price jumped ${b ? 'up' : 'down'} so fast that it left a gap, called a fair value gap, which starts at ${p}. Price often comes back to fill such a gap. The trade is taken the first time it does, if ${b ? 'buyers' : 'sellers'} step in there.`,
+  orderblock: (b, p) => `${p} is an order block: the last ${b ? 'falling' : 'rising'} candle before a strong move that broke an old ${b ? 'high' : 'low'}. Large orders may still be waiting there, so the first return to it is the trade.`,
+  inducement: (b, p) => `${p} is an order block, the last ${b ? 'falling' : 'rising'} candle before a move that broke structure. On the way back, price first took the stops under a small ${b ? 'low' : 'high'}, called inducement. Traders who entered too early were pushed out, which can leave the real move to start from the block.`,
+  breaker: (b, p) => `${p} is a breaker block. It was a ${b ? 'ceiling' : 'floor'}, but price broke through it, so the ${b ? 'sellers' : 'buyers'} there were wrong. A failed level often works the other way when price comes back to it.`,
+  choch: (b, p) => `The market was making ${b ? 'lower highs and lower lows' : 'higher highs and higher lows'}, then broke that pattern: a change of character. The move that broke it left a gap from ${p}, and the trade is the first return into it.`,
+  ote: (b, p) => `After a strong move ${b ? 'up' : 'down'} that broke structure, price is pulling back. ${p} is the start of the 62% to 79% area of that move, the optimal trade entry, where many traders wait to join the trend.`,
+  eqsweep: (b, p) => `There were two ${b ? 'lows' : 'highs'} at almost the same price, ${p}. Many traders put stops just past such equal ${b ? 'lows' : 'highs'}. Price ran through them, took the stops, and closed back, so the move ${b ? 'down' : 'up'} was probably a trap.`,
+  pdl: (b, p) => `Yesterday's ${b ? 'low' : 'high'} was ${p}. Price went past it today, took the stops there, and closed back. That often marks the end of the move ${b ? 'down' : 'up'}.`,
+  asian: (b, p) => `${p} is the ${b ? 'low' : 'high'} of the quiet Asian hours. When London or New York opens, price often runs past it first to take the stops, then turns. That run and turn is the signal.`,
   near: (b, p) => `No method found a full set-up on this side, so this is only the nearest area, at ${p}, where price could turn ${b ? 'up' : 'down'}. Treat it as a place to watch.`,
 };
 
@@ -44,7 +53,8 @@ export function explainTrade(t, { f, range, ready, better, against, best, view, 
     view && (view.lean ? `The fundamentals lean towards ${view.lean === 'buy' ? 'buyers' : 'sellers'}, which ${view.lean === t.side ? 'helps' : 'works against'} this trade.` : 'The fundamentals are mixed, so they do not choose a side.'),
     synthetic && 'This index is made by a random number generator, so news and interest rates do not move it, and patterns on it are not proven.',
   ]]);
-  parts.push(['Why this price', [story[t.model]?.(buy, f(t.near)), t.touches >= 3 && `The daily chart has turned in this area ${t.touches} times before.`]]);
+  parts.push(['Why this price', [story[t.model]?.(buy, f(t.near)), t.touches >= 3 && `The daily chart has turned in this area ${t.touches} times before.`,
+    t.pool && `There are equal ${buy ? 'highs' : 'lows'} at ${f(t.pool)}, where many stops rest. Price is often drawn there. In our test, aiming for them did not win more than the fixed take profit, so it is only something to watch.`]]);
   parts.push(['Why you wait for a candle to close', [
     t.ready ? `A ${t.frame} candle has already closed ${buy ? 'up' : 'down'} from the level. That is the signal.` : `Price reaching ${f(t.near)} is not enough, because it can go straight through. A ${t.frame} candle that closes ${buy ? 'back above it, green and strong' : 'back below it, red and strong'} shows that ${buy ? 'buyers' : 'sellers'} really came in.`,
     !t.ready && `If a candle closes ${buy ? 'below' : 'above'} ${f(t.cancel)} first, the idea is finished. Forget it.`,
