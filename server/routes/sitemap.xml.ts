@@ -13,6 +13,7 @@ const pages = [
   '/trading/fundamentals',
   '/trading/research',
   '/trading/journal',
+  '/trading/risk',
   '/trading/chart',
   '/tools',
   '/guides',

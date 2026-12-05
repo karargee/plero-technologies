@@ -787,3 +787,24 @@ test('the bot feed is plain lines, and a market without prices says so', async (
   // Unknown names are dropped, and each known one that could not be read gets an E line.
   assert.deepEqual(lines.slice(1).map((l) => l.split('|').slice(0, 2).join('|')), ['E|deriv:frxEURUSD', 'E|deriv:R_75']);
 });
+
+test('the risk numbers are right', async () => {
+  const { afterLosses, breakEvenRate, expectancy, likelyStreak, lotsFor, recovery, simulate, streakChance } = await import('../shared/trading/risk.js');
+  assert.deepEqual([recovery(50), recovery(20), recovery(100)], [100, 25, Infinity]);
+  assert.deepEqual([breakEvenRate(1), breakEvenRate(2), breakEvenRate(3)], [50, 100 / 3, 25]);
+  assert.ok(Math.abs(expectancy(35, 2) - 0.05) < 1e-9 && expectancy(50, 1) === 0);
+  assert.ok(Math.abs(afterLosses(1, 10) - 90.438) < 0.01);
+  // Two trades that each lose half the time: a run of two losses comes 1 time in 4.
+  assert.ok(Math.abs(streakChance(50, 2, 2) - 25) < 1e-9 && Math.abs(streakChance(50, 2, 3) - 37.5) < 1e-9);
+  assert.equal(streakChance(50, 4, 3), 0);
+  assert.ok(likelyStreak(35, 260) >= 8 && likelyStreak(35, 260) <= 12);
+  let seed = 1;
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const small = simulate({ rate: 40, reward: 2, risk: 1, trades: 260 }, 500, random);
+  const big = simulate({ rate: 40, reward: 2, risk: 10, trades: 260 }, 500, random);
+  assert.ok(small.halved < 5 && big.halved > 30 && small.bad > big.bad, JSON.stringify([small, big]));
+  assert.deepEqual(lotsFor('EUR/USD', 10, 0.003), { units: 10 / 0.003, lots: 10 / 0.003 / 100000, size: 100000 });
+  assert.equal(lotsFor('Gold/USD', 10, 5).lots, 0.02);
+  assert.equal(lotsFor('Volatility 75 Index', 10, 5).lots, null);
+  assert.equal(lotsFor('EUR/USD', 10, 0), null);
+});

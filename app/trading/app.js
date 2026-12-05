@@ -10,6 +10,7 @@ import { strategies } from '../../shared/trading/strategies.js';
 import { openFundamentals, setupFundamentals } from './fundamentals.js';
 import { openWinRates } from './winrates.js';
 import { showPictures } from './analysis.js';
+import { setupRisk } from './risk.js';
 import { analyseReady, analyseShot, setupAnalyse } from './analyse.js';
 
 const starters = ['deriv:frxEURUSD', 'deriv:frxGBPUSD', 'deriv:frxUSDJPY', 'deriv:frxXAUUSD', 'deriv:R_75', 'deriv:BOOM1000', 'deriv:OTC_NDX', 'deriv:cryBTCUSD'];
@@ -313,6 +314,7 @@ chart.studies(active);
 setupLibrary(strategies);
 setupResearch();
 setupJournal();
+setupRisk();
 setupFundamentals();
 showPictures();
 setupAnalyse();

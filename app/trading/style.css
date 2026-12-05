@@ -506,6 +506,20 @@ dialog::backdrop { background: rgb(5 7 10 / .6); }
 .tools-panel td small { display: block; color: var(--soft); font-size: 14px; }
 .tools-panel td .sr { position: absolute; }
 
+/* Risk */
+.risk { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+.risk > .panel { display: grid; gap: 12px; align-content: start; }
+.risk .wide { grid-column: 1 / -1; }
+.risk h2 { font: 600 22px/1.25 Sora, Inter, sans-serif; }
+.risk .lead { background: color-mix(in srgb, var(--accent) 8%, var(--panel)); }
+.risk .sizes.four { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.risk .big { font: 600 20px/1.3 Sora, Inter, sans-serif; }
+.risk table { width: 100%; border-collapse: collapse; margin-top: 6px; }
+.risk td, .risk th { padding: 8px 6px; border-bottom: 1px solid var(--line); text-align: left; }
+.risk .n { text-align: right; font-variant-numeric: tabular-nums; }
+.risk tr.on td { font-weight: 700; background: color-mix(in srgb, var(--accent) 10%, var(--panel)); }
+.risk .answer { display: grid; gap: 8px; }
+
 /* Journal */
 .ledger .side, #habits { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
 #habits:empty { display: none; }
@@ -639,6 +653,7 @@ td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
   .sizes.bot { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .found li { grid-template-columns: minmax(0, 1fr) auto; }
   .found li span { grid-column: 1 / -1; grid-row: 2; }
+  .risk, .risk .sizes.four { grid-template-columns: minmax(0, 1fr); }
   .tiles.jobs, .pickone { grid-template-columns: minmax(0, 1fr); }
   .ledger .side { display: contents; }
   #habits { order: 2; }

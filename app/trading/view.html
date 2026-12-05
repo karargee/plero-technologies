@@ -171,6 +171,66 @@
     </div>
   </section>
 
+  <section id="risk" class="view page" hidden>
+    <div class="risk">
+      <section class="panel wide lead">
+        <h2>Why risk comes first</h2>
+        <p>Every method loses many trades, and losses often come in a row. Traders who last are not the ones who never lose. They are the ones whose losses are small, so a bad week cannot finish the account. On this site's tests, even the best trades won about a third of the time. The size of each trade is the part you fully control.</p>
+        <div class="sizes four">
+          <label>Money in account<input type="number" id="r-account" inputmode="decimal" min="1" step="any"></label>
+          <label>Risk on each trade, %<input type="number" id="r-risk" inputmode="decimal" min="0.1" max="50" step="0.1"></label>
+          <label>Your win rate, %<input type="number" id="r-rate" inputmode="decimal" min="1" max="99" step="1"></label>
+          <label>A win pays, times the risk<input type="number" id="r-reward" inputmode="decimal" min="0.2" max="10" step="0.5"></label>
+          <label>Trades a week<input type="number" id="r-week" inputmode="decimal" min="1" max="100" step="1"></label>
+        </div>
+        <p class="hint">Not sure of your win rate? Your journal shows it. Use 35% if you have no record yet.</p>
+      </section>
+
+      <section class="panel"><h2>1. Risk 1% on each trade</h2>
+        <p>Decide how much you can lose before you enter. Most careful traders risk 1% of the account, and never more than 2%.</p>
+        <div id="r-rule" class="answer" aria-live="polite"></div></section>
+
+      <section class="panel"><h2>2. Let the stop loss decide the size</h2>
+        <p>Put the stop loss where the idea is proved wrong. Then choose the size so that reaching it loses only your 1%. A far stop means a small size. A near stop means a bigger size.</p>
+        <div class="sizes">
+          <label>Market<select id="r-market"><option>EUR/USD</option><option>GBP/USD</option><option>AUD/USD</option><option>NZD/USD</option><option>USD/JPY</option><option>EUR/JPY</option><option>GBP/JPY</option><option>Gold/USD</option><option>Silver/USD</option><option>BTC/USD</option><option>Other, such as a Deriv index</option></select></label>
+          <label>Entry price<input type="number" id="r-entry" inputmode="decimal" step="any" value="1.0850"></label>
+          <label>Stop loss<input type="number" id="r-stop" inputmode="decimal" step="any" value="1.0820"></label>
+          <label id="r-yen-row" hidden>Yen to one dollar<input type="number" id="r-yen" inputmode="decimal" step="any" value="150"></label>
+        </div>
+        <div id="r-size" class="answer" aria-live="polite"></div></section>
+
+      <section class="panel"><h2>3. Know what win rate you need</h2>
+        <p>The further the take profit is from the entry, the less often you need to win. But a far target is reached less often. The two always go together.</p>
+        <div id="r-need" class="answer" aria-live="polite"></div></section>
+
+      <section class="panel"><h2>4. Expect losing runs</h2>
+        <p>With a win rate of about a third, long runs of losses are normal. Plan for them before they happen.</p>
+        <div id="r-streak" class="answer" aria-live="polite"></div></section>
+
+      <section class="panel wide"><h2>5. See what the size does to a year</h2>
+        <div id="r-race" class="answer" aria-live="polite"></div></section>
+
+      <section class="panel"><h2>6. Losses are harder to win back</h2>
+        <p>A loss must be won back from a smaller account, so it takes more than it lost.</p>
+        <div id="r-recover"></div></section>
+
+      <section class="panel"><h2>7. Rules to keep every day</h2>
+        <ol class="howto">
+          <li><b>Always set a stop loss</b> when you open the trade, not later.</li>
+          <li><b>Never move the stop loss further away.</b> Moving it to your entry once the trade is in profit is fine.</li>
+          <li><b>Stop for the day</b> after losing 3%, or after 2 losses in a row. Come back tomorrow.</li>
+          <li><b>No doubling after a loss</b> (martingale). It wins small amounts many times, then loses the account in one bad run.</li>
+          <li><b>Do not add to a losing trade.</b></li>
+          <li><b>Be careful around major news.</b> Price can jump straight past a stop loss.</li>
+          <li><b>High leverage does not mean a big trade.</b> It only lets you open one. Your size comes from the 1% rule.</li>
+          <li><b>Practise on demo first</b>, for at least a month or 50 trades, and write each one in your journal.</li>
+          <li><b>Take some profit out</b> now and then, and only trade money you can afford to lose.</li>
+        </ol>
+        <p class="hint">The Plero bot for MetaTrader 5 follows these rules by itself: 1% a trade, at most 2 trades a day, and it stops after a 3% loss in a day.</p></section>
+    </div>
+  </section>
+
   <section id="journal" class="view page" hidden>
     <div class="ledger">
       <div class="side">

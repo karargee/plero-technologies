@@ -118,6 +118,11 @@ export const pagesDefaults = {
     title: 'Trade journal',
     text: 'Write down each trade and whether you won or lost. See your total, and save a copy to your phone.',
   } as Heading,
+  risk: {
+    eyebrow: 'Trading tools',
+    title: 'Risk management',
+    text: 'How much to risk, the right lot size, and why small losses keep you trading. With calculators for your own numbers.',
+  } as Heading,
   chart: {
     eyebrow: 'Trading tools',
     title: 'Advanced chart',

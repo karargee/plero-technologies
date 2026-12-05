@@ -3,7 +3,7 @@ import { tradingNav } from '~/data/site'
 
 definePageMeta({
   key: 'trading', // one page for every tool, so switching keeps screenshots and results
-  validate: (route) => !route.params.tool || ['strategies', 'fundamentals', 'research', 'journal', 'chart'].includes(String(route.params.tool)),
+  validate: (route) => !route.params.tool || ['strategies', 'fundamentals', 'research', 'journal', 'risk', 'chart'].includes(String(route.params.tool)),
   // Between tools the page scrolls itself (see below).
   scrollToTop: (_to, from) => !/^\/trading(\/|$)/.test(from.path),
 })
