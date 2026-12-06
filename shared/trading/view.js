@@ -1,4 +1,5 @@
 // What the fundamentals say about one market, worked out from the numbers by fixed rules.
+import { crowdLine } from './flow.js';
 // Each line pushes towards buyers (1), sellers (-1) or neither (0, worth knowing anyway).
 
 const pct = (n, d = 2) => `${Math.abs(n).toFixed(d)}%`;
@@ -53,6 +54,28 @@ export function fundamentalView(name, d, now = Date.now()) {
     if (fear) add(fear.value > 25 || fear.change > 4 ? -1 : fear.value < 17 && fear.change <= 0 ? 1 : 0, `Market fear (VIX) is ${fear.value.toFixed(1)}, ${fear.change > 0 ? 'up' : 'down'} ${Math.abs(fear.change).toFixed(1)} in a week. Rising fear usually hurts ${coin ? 'crypto' : 'shares'}.`);
     if (y?.ten) add(y.ten.change > 0.1 ? -1 : y.ten.change < -0.1 ? 1 : 0, `The US 10 year rate is ${y.ten.value.toFixed(2)}%, ${y.ten.change > 0 ? 'up' : 'down'} ${pct(y.ten.change)} in a week. Rising rates usually hurt ${coin ? 'crypto' : 'shares'}.`);
     if (coin && dollar !== undefined) add(dollar > 0.7 ? -1 : dollar < -0.7 ? 1 : 0, `The dollar is ${dollar > 0 ? 'up' : 'down'} ${pct(dollar, 1)} this month.`);
+  }
+
+  // The crowd, the news mood and crypto order flow. None of these has been tested on past years.
+  const crowd = crowdLine(metal ? `${metal}/USD` : name, d.crowd?.list);
+  if (crowd) add(crowd.way, crowd.text);
+  const feel = d.mood?.list;
+  if (feel) {
+    const of = (k) => feel[k]?.mood;
+    if (pair && !coin) {
+      const [a, b] = currencies;
+      if (of(a) !== undefined && of(b) !== undefined && of(a) !== of(b)) add(Math.sign(of(a) - of(b)), `Today's headlines read better for ${of(a) > of(b) ? a : b} than for ${of(a) > of(b) ? b : a}.`);
+    } else {
+      const k = metal === 'Gold' ? 'Gold' : coin ? 'Crypto' : index ? 'Stocks' : null;
+      if (k && of(k)) add(Math.sign(of(k)), `Today's headlines read ${of(k) > 0 ? 'well' : 'badly'} for ${k === 'Stocks' ? 'shares' : k.toLowerCase()}: ${feel[k].why}`);
+    }
+  }
+  const coinFlow = coin && d.flow?.[/^ETH/.test(name) ? 'ETH' : 'BTC'];
+  if (coinFlow) {
+    const tilt = coinFlow.tradeBuy - 50;
+    add(Math.abs(tilt) >= 8 ? Math.sign(tilt) : 0, `Of the last ${coinFlow.trades} trades on Kraken, ${Math.round(coinFlow.tradeBuy)}% of the money was buyers paying up.`);
+    const book = coinFlow.bookBuy - 50;
+    if (Math.abs(book) >= 10) add(Math.sign(book), `The order book has more waiting to ${book > 0 ? 'buy' : 'sell'} within 1% of the price (${Math.round(book > 0 ? coinFlow.bookBuy : 100 - coinFlow.bookBuy)}%).`);
   }
 
   const soon = (d.news ?? []).filter((e) => e.impact === 'High' && e.time > now && e.time < now + 24 * HOUR && (currencies.includes(e.currency) || e.currency === 'All'));

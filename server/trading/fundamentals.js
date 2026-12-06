@@ -10,6 +10,7 @@ import { parseCsv } from '../../shared/trading/journal.js';
 import { randomTest, spikeStats, strengthOf } from '../../shared/trading/numbers.js';
 import { UserError } from '../../shared/trading/errors.js';
 import { cached, candles, derivList, derivTicks } from './market.js';
+import { crowd, flow, mood } from './flow.js';
 
 export const areas = { US: 'USD', XM: 'EUR', GB: 'GBP', JP: 'JPY', CH: 'CHF', AU: 'AUD', CA: 'CAD', NZ: 'NZD' };
 
@@ -161,7 +162,7 @@ const headlines = () => cached('headlines', 900_000, async () => {
 
 /** Everything for the page. A source that is down leaves its part empty instead of failing the rest. */
 export async function overview() {
-  const parts = { news: calendar, rates: policyRates, inflation, strength, month, yields, fear, positions, headlines };
+  const parts = { news: calendar, rates: policyRates, inflation, strength, month, yields, fear, positions, headlines, crowd, flow, mood: () => headlines().then(mood) };
   const got = await Promise.all(Object.entries(parts).map(async ([key, run]) => [key, await run().catch((err) => {
     console.warn(`[trading] fundamentals, ${key}:`, String(err));
     return null;
@@ -170,7 +171,7 @@ export async function overview() {
 }
 
 /** The same facts in a few lines, for the AI to read. */
-export function brief({ news, rates, inflation: cpi, strength: strong, month: monthly, yields: y, fear: vix, positions: held, headlines: heads }, now = Date.now()) {
+export function brief({ news, rates, inflation: cpi, strength: strong, month: monthly, yields: y, fear: vix, positions: held, headlines: heads, crowd: people, flow: orders, mood: feel }, now = Date.now()) {
   const lines = [];
   if (rates) lines.push(`Central bank rates, %: ${Object.entries(rates).map(([c, r]) => `${c} ${r.value}`).join(', ')}.`);
   if (cpi) lines.push(`Yearly inflation, %: ${Object.entries(cpi).map(([c, r]) => `${c} ${r.value.toFixed(1)} (${r.date})`).join(', ')}.`);
@@ -178,6 +179,9 @@ export function brief({ news, rates, inflation: cpi, strength: strong, month: mo
   if (monthly) lines.push(`Currency strength over the last month, %: ${monthly.map((x) => `${x.currency} ${x.value.toFixed(1)}`).join(', ')}.`);
   if (y) lines.push(`US government rates, % (change in a week): ${[['2 year', y.two], ['10 year', y.ten], ['10 year after inflation', y.real]].filter(([, v]) => v).map(([n, v]) => `${n} ${v.value} (${v.change >= 0 ? '+' : ''}${v.change.toFixed(2)})`).join(', ')}.`);
   if (vix) lines.push(`Market fear, VIX: ${vix.value.toFixed(1)} (${vix.change >= 0 ? '+' : ''}${vix.change.toFixed(1)} in a week). Above 25 is high, under 15 is calm.`);
+  if (people?.list) lines.push(`Retail traders on Myfxbook, % buying: ${Object.entries(people.list).slice(0, 20).map(([n, c]) => `${n} ${Math.round(c.long)}`).join(', ')}. Crowds this one-sided are often wrong.`);
+  if (feel?.list) lines.push(`Mood of today's headlines, from -2 to 2: ${Object.entries(feel.list).map(([n, m]) => `${n} ${m.mood}`).join(', ')}.`);
+  if (orders) lines.push(`Crypto order flow now: ${Object.entries(orders).map(([c, f]) => `${c} order book ${Math.round(f.bookBuy)}% bids within 1%, recent trades ${Math.round(f.tradeBuy)}% buying`).join('; ')}.`);
   if (held) lines.push(`Net buys of big funds on ${held.date}, % of open contracts: ${Object.entries(held.list).map(([n, v]) => `${n} ${v}`).join(', ')}.`);
   if (news) {
     const next = news.filter((e) => e.time > now && e.time < now + 172_800_000 && e.impact === 'High').slice(0, 12);

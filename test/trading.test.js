@@ -834,3 +834,23 @@ test('the risk numbers are right', async () => {
   assert.equal(lotsFor('Volatility 75 Index', 10, 5).lots, null);
   assert.equal(lotsFor('EUR/USD', 10, 0), null);
 });
+
+test('the crowd, the order flow and the news mood are read correctly', async () => {
+  const { readOutlook, readFlow, wordMood, crowdLine } = await import('../shared/trading/flow.js');
+  const outlook = readOutlook({ error: false, symbols: [{ name: 'EURUSD', longPercentage: 72, shortPercentage: 28, totalPositions: 9000 }, { name: 'bad', longPercentage: 50, shortPercentage: 50 }, { name: 'XAUUSD', longPercentage: 40, shortPercentage: 60 }] });
+  assert.deepEqual(outlook, { EURUSD: { long: 72, short: 28, positions: 9000 }, XAUUSD: { long: 40, short: 60, positions: 0 } });
+  assert.equal(readOutlook({ error: true }), null);
+  // Most are buying, so the line leans the other way. Under 65% it says nothing either way.
+  assert.equal(crowdLine('EUR/USD', outlook).way, -1);
+  assert.equal(crowdLine('Gold/USD', outlook).way, 0);
+  assert.equal(crowdLine('GBP/USD', outlook), null);
+  const f = readFlow(
+    { asks: [['101', '1', 0], ['103', '50', 0]], bids: [['99', '3', 0], ['90', '100', 0]] },
+    [['100', '2', 1700000000, 'b'], ['100', '1', 1700000001, 's'], ['100', '1', 1700000002, 'b']],
+  );
+  // Within 1% of 100: bids 99 x 3 = 297, asks 101 x 1 = 101.
+  assert.ok(Math.abs(f.bookBuy - (100 * 297) / 398) < 1e-9 && f.tradeBuy === 75 && f.trades === 3 && f.big[0].value === 200);
+  assert.equal(readFlow({ asks: [], bids: [] }, []), null);
+  const m = wordMood([{ title: 'Fed signals rate hike as US inflation surges' }, { title: 'Yen slumps after BOJ keeps policy easy' }, { title: 'Gold climbs to record' }]);
+  assert.ok(m.USD.mood > 0 && m.JPY.mood < 0 && m.Gold.mood > 0 && !m.EUR);
+});

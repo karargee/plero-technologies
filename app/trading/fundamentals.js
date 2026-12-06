@@ -118,6 +118,39 @@ function showHeads() {
     h('p', { class: 'hint' }, 'Headlines belong to their publishers. Open one to read it on their site.'));
 }
 
+function showCrowd() {
+  const list = data.crowd?.list;
+  if (!list) return $('f-crowd').replaceChildren(h('p', { class: 'hint' }, data.crowd === null ? 'This needs a free Myfxbook account connected to the site. Plero is setting it up.' : 'The crowd figures did not load. Try again later.'));
+  const want = ['EURUSD', 'GBPUSD', 'USDJPY', 'XAUUSD', 'AUDUSD', 'USDCAD', 'USDCHF', 'NZDUSD', 'GBPJPY', 'EURJPY', 'XAGUSD', 'BTCUSD'];
+  const rows = want.filter((k) => list[k]).map((k) => [k, list[k]]);
+  $('f-crowd').replaceChildren(h('div', { class: 'crowd' }, rows.map(([k, c]) => h('div', { class: c.long >= 65 || c.short >= 65 ? 'loud' : '' },
+    h('b', {}, k.replace('XAU', 'Gold ').replace('XAG', 'Silver ').replace(/^([A-Z]{3})([A-Z]{3})$/, '$1/$2')),
+    h('div', { class: 'split2', role: 'img', 'aria-label': `${Math.round(c.long)}% buying, ${Math.round(c.short)}% selling` }, h('i', { class: 'gain', style: `width:${c.long}%` }), h('i', { class: 'loss', style: `width:${c.short}%` })),
+    h('span', { class: 'num' }, `${Math.round(c.long)}% buy`)))),
+  h('p', { class: 'hint' }, 'Open positions of traders who share their accounts on Myfxbook. When 65% or more are on one side (marked bold), price has often moved the other way, because the crowd must close those trades. Not tested on past years here, so treat it as one view among many.'));
+}
+
+function showMood() {
+  const m = data.mood?.list;
+  if (!m || !Object.keys(m).length) return $('f-mood').replaceChildren(missing('The news mood'));
+  const words = { 2: 'Good', 1: 'Leans good', 0: 'Mixed', '-1': 'Leans bad', '-2': 'Bad' };
+  $('f-mood').replaceChildren(h('ul', { class: 'mood' }, Object.entries(m).sort((a, b) => b[1].mood - a[1].mood).map(([k, v]) => h('li', {}, h('b', {}, k), h('span', { class: `badge ${v.mood > 0 ? 'bullish' : v.mood < 0 ? 'bearish' : ''}` }, words[v.mood]), h('small', {}, v.why)))),
+    h('p', { class: 'hint' }, `${data.mood.by === 'ai' ? 'Read by AI' : 'Read from the words used'} in the latest headlines above, for each currency or market they mention. Headlines change fast and can be wrong.`));
+}
+
+function showFlow() {
+  const f = data.flow;
+  if (!f) return $('f-flow').replaceChildren(missing('The order flow'));
+  const usd = (n) => `$${n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : `${Math.round(n / 1e3)}K`}`;
+  $('f-flow').replaceChildren(h('div', { class: 'flows' }, Object.entries(f).map(([coin, x]) => h('article', {},
+    h('h3', {}, `${coin === 'BTC' ? 'Bitcoin' : 'Ethereum'} ${price(x.price, 2)}`),
+    h('dl', { class: 'tiles' },
+      h('div', {}, h('dt', {}, 'Recent trades'), h('dd', { class: tone(x.tradeBuy - 50) }, `${Math.round(x.tradeBuy)}% buying`), h('small', {}, `Of the money in the last ${x.trades} trades, buyers who paid the asking price.`)),
+      h('div', {}, h('dt', {}, 'Order book'), h('dd', { class: tone(x.bookBuy - 50) }, `${Math.round(x.bookBuy)}% bids`), h('small', {}, `Within 1% of the price: ${usd(x.bidMoney)} waiting to buy, ${usd(x.askMoney)} to sell.`))),
+    x.big.length > 0 && h('p', { class: 'hint' }, `Biggest recent trades: ${x.big.slice(0, 3).map((t) => `${t.buy ? 'buy' : 'sell'} ${usd(t.value)}`).join(', ')}.`)))),
+  h('p', { class: 'hint' }, 'Live from the public order book and trades of Kraken, one large exchange. Other exchanges can differ, and orders can be pulled at any moment. Not tested on past years here.'));
+}
+
 async function load() {
   if (data && Date.now() - loadedAt < 300_000) return showSessions();
   try {
@@ -128,12 +161,15 @@ async function load() {
     showBig();
     showFunds();
     showHeads();
+    showCrowd();
+    showMood();
+    showFlow();
     showNews();
     showStrength();
     showRates();
     showPair();
   } catch (err) {
-    for (const id of ['f-news', 'f-strength', 'f-rates', 'f-pair', 'f-report', 'f-big', 'f-funds', 'f-heads']) $(id).replaceChildren(h('p', { class: 'hint error' }, err.message));
+    for (const id of ['f-news', 'f-strength', 'f-rates', 'f-pair', 'f-report', 'f-big', 'f-funds', 'f-heads', 'f-crowd', 'f-mood', 'f-flow']) $(id).replaceChildren(h('p', { class: 'hint error' }, err.message));
   }
 }
 
