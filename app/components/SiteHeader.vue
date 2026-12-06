@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { nav } from '~/data/site'
 const { deriv } = useRates()
+const { user, name } = useAccount()
+const initials = computed(() => (name.value || '?').split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase())
 
 const open = ref(false)
 const scrolled = ref(false)
@@ -84,6 +86,10 @@ onBeforeUnmount(() => {
       </nav>
 
       <div class="header__actions">
+        <ClientOnly>
+          <NuxtLink v-if="user" to="/account" class="header__me" :title="`My account: ${name}`"><span>{{ initials }}</span><b>My account</b></NuxtLink>
+          <NuxtLink v-else to="/account" class="header__signin">Sign in</NuxtLink>
+        </ClientOnly>
         <a :href="deriv.signupUrl" target="_blank" rel="noopener" class="btn btn--primary header__cta">Register on Deriv</a>
         <button
           class="header__toggle"
@@ -112,6 +118,7 @@ onBeforeUnmount(() => {
               </div>
             </template>
           </template>
+          <ClientOnly><NuxtLink to="/account" class="mobile-nav__link">{{ user ? 'My account' : 'Sign in or create an account' }}</NuxtLink></ClientOnly>
           <a :href="deriv.signupUrl" target="_blank" rel="noopener" class="btn btn--primary btn--block">Register on Deriv</a>
         </div>
       </nav>
@@ -129,6 +136,54 @@ onBeforeUnmount(() => {
   -webkit-backdrop-filter: saturate(160%) blur(12px);
   border-bottom: 1px solid transparent;
   transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.header__signin {
+  padding: 8px 14px;
+  border-radius: 999px;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 600;
+}
+.header__signin:hover {
+  background: var(--indigo-50);
+}
+.header__me {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px 4px 4px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--ink);
+  font-size: 14px;
+}
+.header__me span {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--indigo-500), var(--indigo-400));
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+}
+.header__me:hover {
+  border-color: var(--indigo-200);
+  background: var(--indigo-50);
+}
+@media (max-width: 640px) {
+  .header__signin {
+    padding: 6px 8px;
+    font-size: 14px;
+  }
+  .header__me {
+    padding: 0;
+    border: 0;
+  }
+  .header__me b {
+    display: none;
+  }
 }
 .header.is-scrolled {
   border-bottom-color: var(--line);

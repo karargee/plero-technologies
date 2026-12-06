@@ -8,6 +8,7 @@
     </main>
     <SiteFooter />
     <WhatsAppFab />
+    <ClientOnly><OrderSaved /></ClientOnly>
   </div>
 </template>
 

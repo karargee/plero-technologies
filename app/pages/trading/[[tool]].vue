@@ -27,6 +27,8 @@ const slotEl = ref<HTMLElement>()
 const state = ref<'loading' | 'ready' | 'failed'>('loading')
 const dark = ref(false)
 const openTrades = ref(0)
+const { sb: accountSb, user: accountUser, ready: accountReady } = useAccount()
+let stopSync: (() => void) | undefined
 const countOpen = (e: Event) => (openTrades.value = (e as CustomEvent<number>).detail)
 let app: any
 let host: HTMLElement | undefined
@@ -50,6 +52,8 @@ onMounted(async () => {
     app = await import('~/trading/app.js')
     if (gone) return
     app.showPage(tool.value.view)
+    // The journal follows whoever is signed in.
+    stopSync = watch([accountReady, () => accountUser.value?.id], () => { if (accountReady.value) app.connectJournal(accountSb, accountUser.value) }, { immediate: true })
     dark.value = app.isDark()
     state.value = 'ready'
     await nextTick()
@@ -60,6 +64,7 @@ onMounted(async () => {
   }
 })
 onBeforeUnmount(() => {
+  stopSync?.()
   window.removeEventListener('plero-journal', countOpen)
   gone = true
   app?.showPage('')

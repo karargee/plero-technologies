@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { NewOrder } from '~/composables/useAccount'
 
 const props = withDefaults(defineProps<{ initial?: 'deposit' | 'withdraw' }>(), { initial: 'deposit' })
 const { deriv } = useRates()
@@ -13,13 +14,23 @@ const naira = computed(() => {
   if (!amount.value || amount.value <= 0 || tooLow.value || tooHigh.value) return 0
   return amount.value * rate.value
 })
-const whatsappHref = computed(() => {
-  const text =
-    type.value === 'deposit'
-      ? `Hi Plero, I want to deposit $${amount.value ?? 0} to my Deriv account. My Deriv ID (CR number) is: `
-      : `Hi Plero, I have withdrawn $${amount.value ?? 0} from Deriv to you. My bank details are: `
-  return whatsappLink(site.value.contact.whatsapp, text)
-})
+const { profile: signedIn } = useAccount()
+// Only after the page has loaded, so the first paint matches what the server sent.
+const loaded = ref(false)
+onMounted(() => (loaded.value = true))
+const profile = computed(() => (loaded.value ? signedIn.value : null))
+const message = computed(() =>
+  type.value === 'deposit'
+    ? `Hi Plero, I want to deposit $${amount.value ?? 0} to my Deriv account. My Deriv ID (CR number) is: ${profile.value?.deriv_id ?? ''}`
+    : `Hi Plero, I have withdrawn $${amount.value ?? 0} from Deriv to you. My bank details are: `,
+)
+const whatsappHref = computed(() => whatsappLink(site.value.contact.whatsapp, message.value))
+const { open: openOrder } = useOrderButton()
+const order = computed<NewOrder | null>(() =>
+  naira.value > 0
+    ? { service: type.value === 'deposit' ? 'deriv_deposit' : 'deriv_withdraw', side: '', amount: amount.value!, unit: 'USD', naira: Math.round(naira.value), rate: rate.value, details: profile.value?.deriv_id ? `Deriv ${profile.value.deriv_id}` : '' }
+    : null,
+)
 </script>
 
 <template>
@@ -74,9 +85,10 @@ const whatsappHref = computed(() => {
       <strong>{{ formatMoney(naira) }}</strong>
     </div>
 
-    <a :href="whatsappHref" target="_blank" rel="noopener" class="btn btn--primary btn--block">
+    <a :href="whatsappHref" target="_blank" rel="noopener" class="btn btn--primary btn--block" @click="openOrder($event, site.contact.whatsapp, message, order)">
       {{ type === 'deposit' ? 'Deposit now' : 'Request payout' }} <AppIcon name="arrow" :size="18" />
     </a>
+    <OrderNote />
     <p class="calc__note">
       No Deriv account?
       <a :href="deriv.signupUrl" target="_blank" rel="noopener">Register free on Deriv</a>

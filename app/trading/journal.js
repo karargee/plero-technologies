@@ -2,15 +2,44 @@
 import { $, go, call, host, h, svg, price, tone, size, keep, remember, position, deleteButton, download, kv } from './ui.js';
 import { tradeCard } from './tradecard.js';
 import { newTrade, closeTrade, follow, insights, summary, toCsv, fromCsv, merge } from '../../shared/trading/journal.js';
+import { changesBetween, pullJournal, pushChanges } from '../../shared/trading/sync.js';
 
 let trades = remember('journal', []);
 let shown = 'all';
 const lives = new Map(); // how each open trade is doing, from live prices
+let account = null; // { sb, id, email } while someone is signed in
+
+/** Called by the page when someone signs in or out. Their journal then lives in their Plero account too. */
+export async function connectJournal(sb, user) {
+  account = user ? { sb, id: user.id, email: user.email } : null;
+  showSafety();
+  if (!account) return;
+  try {
+    trades = await pullJournal(sb, user.id, remember('journal', trades));
+    keep('journal-copied', true);
+    render();
+  } catch (err) {
+    say('j-status', `Your account could not be reached, so the journal is only in this browser for now. ${err.message}`, true);
+  }
+}
+
+function showSafety() {
+  const box = $('j-safe');
+  if (!box) return;
+  box.textContent = account
+    ? `Your trades are saved to your Plero account (${account.email}), so they are on every phone and computer you sign in on. You can still save a copy to your phone.`
+    : 'Your trades are saved in this browser, on this device only. Clearing your browser deletes them, and an iPhone can clear them after a week without a visit. Sign in to keep them in your Plero account on every device, or save a copy often.';
+}
 
 // Another tab may have saved since, so each change starts from what is stored.
 function change(fn) {
-  const next = fn(remember('journal', trades));
-  if (!keep('journal', next)) throw new Error('This browser is blocking storage, so it could not be saved.');
+  const before = remember('journal', trades);
+  const next = fn(before);
+  if (!keep('journal', next) && !account) throw new Error('This browser is blocking storage, so it could not be saved.');
+  if (account) {
+    const { put, gone } = changesBetween(before, next);
+    pushChanges(account.sb, account.id, put, gone).catch((err) => say('j-status', `Saved in this browser, but not yet in your account: ${err.message}`, true));
+  }
   trades = next;
   keep('journal-copied', false);
   navigator.storage?.persist?.().catch(() => {}); // asks the browser not to clear it
@@ -170,7 +199,7 @@ function render() {
   $('j-show').hidden = !trades.length;
   $('trades').replaceChildren(...(list.length ? list.map(item) : [h('li', { class: 'panel' }, h('p', { class: 'hint' }, trades.length ? 'No trades like that.' : 'No trades yet.'))]));
   $('j-save').disabled = $('j-share').disabled = !trades.length;
-  say('j-status', trades.length && !remember('journal-copied', false) ? 'You have changes that are not in a saved copy yet.' : '');
+  if (!account) say('j-status', trades.length && !remember('journal-copied', false) ? 'You have changes that are not in a saved copy yet.' : '');
   // The page shows how many are open beside the word Journal.
   window.dispatchEvent(new CustomEvent('plero-journal', { detail: trades.filter((t) => !t.closed).length }));
 }

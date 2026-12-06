@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { PayId } from '~/data/pay'
+import type { NewOrder } from '~/composables/useAccount'
 
 const props = withDefaults(defineProps<{ fixed?: PayId; initial?: PayId }>(), { initial: 'usdt' })
 
@@ -46,14 +47,24 @@ const amountLabel = computed(() => {
   return side.value === 'buy' ? `${s.unit} you want to buy` : `${s.unit} you want to sell`
 })
 
-const whatsappHref = computed(() => {
+const message = computed(() => {
   const s = service.value
   const a = amount.value ?? 0
   let text = ''
   if (s.kind === 'supplier') text = `Hi Plero Pay, I want to pay a supplier in China: ¥${a} via ${method.value}. Quote: ${formatMoney(total.value)}.`
   else if (s.id === 'usdt') text = `Hi Plero Pay, I want to ${side.value} ${a} USDT (${network.value}). Quote: ${formatMoney(total.value)}.`
   else text = `Hi Plero Pay, I want to ${side.value} $${a} Airtm USD. Quote: ${formatMoney(total.value)}.`
-  return whatsappLink(site.value.contact.whatsapp, text)
+  return text
+})
+const whatsappHref = computed(() => whatsappLink(site.value.contact.whatsapp, message.value))
+const { open: openOrder } = useOrderButton()
+const order = computed<NewOrder | null>(() => {
+  const s = service.value
+  if (!valid.value) return null
+  return {
+    service: s.id as NewOrder['service'], side: s.kind === 'supplier' ? '' : side.value, amount: amount.value!, unit: s.kind === 'supplier' ? 'CNY' : s.id === 'usdt' ? 'USDT' : 'USD',
+    naira: Math.round(total.value), rate: rate.value, details: s.kind === 'supplier' ? `Via ${method.value}` : network.value ? `Network ${network.value}` : '',
+  }
 })
 </script>
 
@@ -132,9 +143,10 @@ const whatsappHref = computed(() => {
       </div>
     </div>
 
-    <a :href="whatsappHref" target="_blank" rel="noopener" class="btn btn--primary btn--block">
+    <a :href="whatsappHref" target="_blank" rel="noopener" class="btn btn--primary btn--block" @click="openOrder($event, site.contact.whatsapp, message, order)">
       Continue on WhatsApp <AppIcon name="arrow" :size="18" />
     </a>
+    <OrderNote />
     <p class="note">Typical time: {{ service.speed }}. Final rate is confirmed before you pay.</p>
   </div>
 </template>

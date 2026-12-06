@@ -6,6 +6,7 @@ import { readings } from '../../shared/trading/indicators.js';
 import { setupLibrary } from './library.js';
 import { researchReady, setupResearch } from './research.js';
 import { followTrades, setupJournal, planTrade } from './journal.js';
+export { connectJournal } from './journal.js';
 import { strategies } from '../../shared/trading/strategies.js';
 import { openFundamentals, setupFundamentals } from './fundamentals.js';
 import { openWinRates } from './winrates.js';

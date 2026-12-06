@@ -10,6 +10,8 @@ export default defineNuxtConfig({
     // Admin runs only in the browser and is hidden from search engines.
     '/admin/**': { ssr: false, headers: { 'X-Robots-Tag': 'noindex, nofollow' } },
     '/admin': { ssr: false, headers: { 'X-Robots-Tag': 'noindex, nofollow' } },
+    // Each customer's own page runs only in the browser.
+    '/account': { ssr: false, headers: { 'X-Robots-Tag': 'noindex, nofollow' } },
   },
   // Reading a chart can take a couple of minutes.
   nitro: { vercel: { functions: { maxDuration: 300 } } },

@@ -23,9 +23,10 @@ useHead({
   ],
 })
 
-type Section = 'dashboard' | 'rates' | 'content' | 'reviews' | 'messages'
+type Section = 'dashboard' | 'orders' | 'rates' | 'content' | 'reviews' | 'messages'
 const nav: { id: Section; label: string; icon: string }[] = [
   { id: 'dashboard', label: 'Overview', icon: 'home' },
+  { id: 'orders', label: 'Orders', icon: 'swap' },
   { id: 'rates', label: 'Rates', icon: 'chart' },
   { id: 'content', label: 'Content', icon: 'edit' },
   { id: 'reviews', label: 'Reviews', icon: 'star' },
@@ -95,16 +96,19 @@ const ratesTab = computed(() => (sub.value === 'cards' ? 'cards' : 'rates'))
 // ---------- Badges ----------
 const pending = ref(0)
 const unread = ref(0)
+const newOrders = ref(0)
 async function refreshCounts() {
   if (!sb) return
-  const [p, m] = await Promise.all([
+  const [p, m, o] = await Promise.all([
     sb.from('testimonials').select('id', { count: 'exact', head: true }).eq('status', 'pending'),
     sb.from('messages').select('id', { count: 'exact', head: true }).eq('read', false),
+    sb.from('orders').select('id', { count: 'exact', head: true }).eq('status', 'pending'),
   ])
   pending.value = p.count ?? 0
   unread.value = m.count ?? 0
+  newOrders.value = o.count ?? 0
 }
-const badge = (id: Section) => (id === 'reviews' ? pending.value : id === 'messages' ? unread.value : 0)
+const badge = (id: Section) => (id === 'reviews' ? pending.value : id === 'messages' ? unread.value : id === 'orders' ? newOrders.value : 0)
 
 // ---------- Toasts ----------
 const toast = ref<{ msg: string; kind: 'ok' | 'err' } | null>(null)
@@ -247,6 +251,7 @@ onMounted(async () => {
           @toast="showToast"
           @counts="(c) => ((pending = c.pending), (unread = c.unread))"
         />
+        <AdminOrders v-else-if="section === 'orders'" :sb="sb" @toast="showToast" @pending="newOrders = $event" />
         <template v-else-if="section === 'rates'">
           <div class="a-seg sub">
             <button type="button" :class="{ on: ratesTab === 'rates' }" @click="go('rates', 'rates')">Rates</button>
@@ -642,7 +647,7 @@ onMounted(async () => {
     right: 0;
     bottom: 0;
     display: grid;
-    grid-template-columns: repeat(5, 1fr);
+    grid-template-columns: repeat(6, 1fr);
     padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
     background: rgb(9 9 24 / 0.9);
     border-top: 1px solid var(--a-line);
