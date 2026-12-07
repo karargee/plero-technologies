@@ -86,11 +86,18 @@ onBeforeUnmount(() => {
       </nav>
 
       <div class="header__actions">
+        <!-- Plero's own accounts. Opening a Deriv account is on the Deriv page. -->
         <ClientOnly>
           <NuxtLink v-if="user" to="/account" class="header__me" :title="`My account: ${name}`"><span>{{ initials }}</span><b>My account</b></NuxtLink>
-          <NuxtLink v-else to="/account" class="header__signin">Sign in</NuxtLink>
+          <template v-else>
+            <NuxtLink to="/account" class="header__signin">Sign in</NuxtLink>
+            <NuxtLink to="/account?mode=signup" class="btn btn--primary header__cta">Sign up</NuxtLink>
+          </template>
+          <template #fallback>
+            <NuxtLink to="/account" class="header__signin">Sign in</NuxtLink>
+            <NuxtLink to="/account?mode=signup" class="btn btn--primary header__cta">Sign up</NuxtLink>
+          </template>
         </ClientOnly>
-        <a :href="deriv.signupUrl" target="_blank" rel="noopener" class="btn btn--primary header__cta">Register on Deriv</a>
         <button
           class="header__toggle"
           type="button"
@@ -118,8 +125,14 @@ onBeforeUnmount(() => {
               </div>
             </template>
           </template>
-          <ClientOnly><NuxtLink to="/account" class="mobile-nav__link">{{ user ? 'My account' : 'Sign in or create an account' }}</NuxtLink></ClientOnly>
-          <a :href="deriv.signupUrl" target="_blank" rel="noopener" class="btn btn--primary btn--block">Register on Deriv</a>
+          <ClientOnly>
+            <NuxtLink v-if="user" to="/account" class="btn btn--primary btn--block">My account</NuxtLink>
+            <template v-else>
+              <NuxtLink to="/account?mode=signup" class="btn btn--primary btn--block">Create a free Plero account</NuxtLink>
+              <NuxtLink to="/account" class="btn btn--ghost btn--block">Sign in</NuxtLink>
+            </template>
+          </ClientOnly>
+          <a :href="deriv.signupUrl" target="_blank" rel="noopener" class="mobile-nav__link">Open a Deriv account</a>
         </div>
       </nav>
     </Transition>

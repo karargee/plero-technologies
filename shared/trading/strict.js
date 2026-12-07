@@ -5,7 +5,7 @@
  * { closed, synthetic, news (major news due within 4 hours, or null when the news did not load), better ('buy', 'sell' or null), against }
  * A check marked `later` only needs time, so the trade is worth coming back for.
  */
-export function strictChecks(t, { synthetic, closed, news, better, against }) {
+export function strictChecks(t, { synthetic, closed, news, better, against, now = Date.now() }) {
   const check = (ok, yes, no, later = false) => ({ ok, text: ok ? yes : no, ...(later && !ok && { later }) });
   // While price comes back to the level, the small moves point the other way, so this only counts at a signal.
   const other = t.ready && (against || (better && better !== t.side));
@@ -18,7 +18,15 @@ export function strictChecks(t, { synthetic, closed, news, better, against }) {
     check(!other, t.ready ? 'Price action agrees with the signal' : 'Price is still coming to the level, so it is not too late', 'Price action points the other way'),
     ...(synthetic ? [] : [check(Array.isArray(news) && !news.length, 'No major news in the next 4 hours', news ? 'Major news is due within 4 hours' : 'The news could not be checked', true)]),
     ...(closed ? [check(false, '', 'This market is closed now', true)] : []),
+    // From 2012 to 2022, 1h entries between 21:00 and 24:00 UTC and on Friday afternoons lost clearly more than the rest.
+    ...(synthetic || !t.ready ? [] : [check(!lateHours(now), 'It is not the late evening or a Friday afternoon', 'Late evening or Friday afternoon, when spreads widen and trades did worse', true)]),
   ];
+}
+
+/** 21:00 to 24:00 UTC, or Friday from 16:00 UTC. That is 22:00 to 01:00 and Friday from 17:00 in Nigeria. */
+export function lateHours(time) {
+  const d = new Date(time);
+  return d.getUTCHours() >= 21 || (d.getUTCDay() === 5 && d.getUTCHours() >= 16);
 }
 
 /** 'pass', 'later' when only time is missing, or 'no'. */

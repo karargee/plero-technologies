@@ -34,8 +34,13 @@ async function myfxbook(path) {
 }
 
 export const crowd = () => cached('crowd', 900_000, async () => {
-  const body = await myfxbook('get-community-outlook.json');
-  return body && { list: readOutlook(body), time: Date.now() };
+  try {
+    const body = await myfxbook('get-community-outlook.json');
+    return body ? { list: readOutlook(body), time: Date.now() } : { list: null, problem: 'not set up' };
+  } catch (err) {
+    session = null;
+    return { list: null, problem: String(err.message ?? err).replace(/password=[^&\s]*/gi, 'password=hidden').slice(0, 200) };
+  }
 });
 
 /* ---------- Kraken ---------- */

@@ -120,7 +120,7 @@ function showHeads() {
 
 function showCrowd() {
   const list = data.crowd?.list;
-  if (!list) return $('f-crowd').replaceChildren(h('p', { class: 'hint' }, data.crowd === null ? 'This needs a free Myfxbook account connected to the site. Plero is setting it up.' : 'The crowd figures did not load. Try again later.'));
+  if (!list) return $('f-crowd').replaceChildren(h('p', { class: 'hint' }, !data.crowd || data.crowd.problem === 'not set up' ? 'This needs a free Myfxbook account connected to the site. Plero is setting it up.' : `The crowd figures did not load. ${data.crowd.problem}`));
   const want = ['EURUSD', 'GBPUSD', 'USDJPY', 'XAUUSD', 'AUDUSD', 'USDCAD', 'USDCHF', 'NZDUSD', 'GBPJPY', 'EURJPY', 'XAGUSD', 'BTCUSD'];
   const rows = want.filter((k) => list[k]).map((k) => [k, list[k]]);
   $('f-crowd').replaceChildren(h('div', { class: 'crowd' }, rows.map(([k, c]) => h('div', { class: c.long >= 65 || c.short >= 65 ? 'loud' : '' },

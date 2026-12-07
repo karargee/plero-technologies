@@ -16,6 +16,8 @@ const router = useRouter()
 
 type Mode = 'in' | 'up' | 'reset'
 const mode = ref<Mode>(route.query.mode === 'signup' ? 'up' : 'in')
+// The header's Sign up and Sign in buttons can be pressed while this page is open.
+watch(() => route.query.mode, (m) => { if (!user.value) mode.value = m === 'signup' ? 'up' : 'in' })
 const form = reactive({ name: '', email: '', password: '', password2: '' })
 const showPw = ref(false)
 const busy = ref(false)

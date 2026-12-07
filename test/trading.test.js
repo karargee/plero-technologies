@@ -854,3 +854,16 @@ test('the crowd, the order flow and the news mood are read correctly', async () 
   const m = wordMood([{ title: 'Fed signals rate hike as US inflation surges' }, { title: 'Yen slumps after BOJ keeps policy easy' }, { title: 'Gold climbs to record' }]);
   assert.ok(m.USD.mood > 0 && m.JPY.mood < 0 && m.Gold.mood > 0 && !m.EUR);
 });
+
+test('late evening and Friday afternoon entries wait', async () => {
+  const { lateHours, strictChecks, strictState } = await import('../shared/trading/strict.js');
+  const at = (day, hour) => Date.UTC(2026, 10, 30 + day, hour); // 30 November 2026 is a Monday
+  assert.deepEqual([at(0, 20), at(0, 21), at(0, 23), at(4, 15), at(4, 16), at(1, 3)].map(lateHours), [false, true, true, false, true, false]);
+  const trade = { grade: 'A', agree: 3, area: true, frame: '4h', side: 'buy', costly: false, ready: true };
+  const market = { synthetic: false, closed: false, news: [], better: null, against: false };
+  assert.equal(strictState({ strict: strictChecks(trade, { ...market, now: at(0, 22) }) }), 'later');
+  assert.equal(strictState({ strict: strictChecks(trade, { ...market, now: at(0, 10) }) }), 'pass');
+  // A trade still waiting for its price, and synthetics, are not held back by the hour.
+  assert.equal(strictState({ strict: strictChecks({ ...trade, ready: false }, { ...market, now: at(0, 22) }) }), 'pass');
+  assert.equal(strictState({ strict: strictChecks(trade, { ...market, synthetic: true, now: at(0, 22) }) }), 'pass');
+});
