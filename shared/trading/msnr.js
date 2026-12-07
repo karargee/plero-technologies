@@ -92,6 +92,7 @@ export function playRoutine({ day, h4, low, lowSpan, cost = 0 }) {
   let story = 'none';
   let armed = null; // { side, level, from (lower index), until (lower index) }
   let busyUntil = -1;
+  let cancelled = null; // the last setup that price closed through
   for (let k = 1; k < low.length - 1; k++) {
     const x = low[k];
     const end = x.time + lowSpan;
@@ -122,7 +123,10 @@ export function playRoutine({ day, h4, low, lowSpan, cost = 0 }) {
       const near = l.nearest(buy ? 'resistance' : 'support', buy ? x.open : x.open);
       const broke = near && (buy ? x.close > near.price : x.close < near.price);
       const through = buy ? x.close < armed.level : x.close > armed.level;
-      if (through) armed = null;
+      if (through) {
+        cancelled = { ...armed, at: k };
+        armed = null;
+      }
       else if (broke && lowRange[k]) {
         const from = Math.max(0, armed.from);
         let ext = buy ? Infinity : -Infinity;
@@ -149,6 +153,8 @@ export function playRoutine({ day, h4, low, lowSpan, cost = 0 }) {
     }
     l.add(k);
   }
+  // What was still going on at the end, for the live page.
+  Object.assign(out, { armed, cancelled, story, trackers: { d, f, l }, lowRange });
   return out;
 }
 
@@ -231,4 +237,59 @@ export function planNow(r) {
   const goal = r.target && (r.target.price - level) * sign > 0 ? r.target.price : null;
   const rr = goal ? ((goal - level) * sign) / ((level - stop) * sign) : 0;
   return { state: 'wait', side: buy ? 'buy' : 'sell', level, entry: level, stop, target: goal, rr, estimate: true, tooClose: rr < 1.5 };
+}
+
+/**
+ * The routine on live candles, exactly as it is played over past years: 1D, 4h and 15m candles, newest last, the
+ * last of each still forming. Says where things stand now:
+ *   'confirmed'  a 15 minute candle has closed past its level after the touch: the trade is on
+ *   'touched'    a 4 hour candle touched a fresh level: wait for the 15 minute close past `trigger`
+ *   'cancelled'  price closed through the level after the touch: the setup is gone
+ *   'wait'       wait for price to reach the next fresh 4 hour level on the storyline's side
+ *   'no story' / 'no level'
+ */
+export function liveRead(byFrame) {
+  const day = byFrame['1D'];
+  const h4 = byFrame['4h'];
+  const low = byFrame['15m'];
+  if (!day?.length || !h4 || !low || h4.length < 60 || low.length < 60) return null;
+  const span = 900_000;
+  const trades = playRoutine({ day, h4, low, lowSpan: span });
+  const { armed, cancelled, story, trackers, lowRange } = trades;
+  const { f, l, d } = trackers;
+  const last = low.at(-1);
+  const now = last.close;
+  const range = lowRange.at(-2) ?? lowRange.at(-1);
+  const time = (k) => low[Math.max(0, Math.min(low.length - 1, k))].time;
+  const base = { story, now, at: last.time };
+  if (story === 'none') return { ...base, state: 'no story' };
+  const buy = story === 'up';
+  const sign = buy ? 1 : -1;
+  const side = buy ? 'buy' : 'sell';
+  // A trade confirmed in the last 4 hours that has not yet reached its stop or its target.
+  const recent = trades.at(-1);
+  if (recent && recent.time >= last.time - 16 * span) {
+    const after = low.filter((x) => x.time > recent.time);
+    const hitStop = after.some((x) => (recent.side === 'buy' ? x.low <= recent.stop : x.high >= recent.stop));
+    const hitGoal = after.some((x) => (recent.side === 'buy' ? x.high >= recent.target : x.low <= recent.target));
+    if (!hitStop && !hitGoal) return { ...base, state: 'confirmed', side: recent.side, entry: recent.entry, stop: recent.stop, target: recent.target, rr: recent.rr, confirmedAt: recent.time + span };
+  }
+  if (armed) {
+    const trigger = l.nearest(buy ? 'resistance' : 'support', now);
+    let ext = buy ? Infinity : -Infinity;
+    for (let q = Math.max(0, armed.from); q < low.length; q++) ext = buy ? Math.min(ext, low[q].low) : Math.max(ext, low[q].high);
+    const stop = ext - sign * 0.1 * range;
+    const entry = trigger?.price ?? now;
+    const goal = f.nearest(buy ? 'resistance' : 'support', entry) ?? d.nearest(buy ? 'resistance' : 'support', entry);
+    const rr = goal && (entry - stop) * sign > 0 ? ((goal.price - entry) * sign) / ((entry - stop) * sign) : 0;
+    return { ...base, state: rr >= 1.5 ? 'touched' : 'skip', side, level: armed.level, trigger: trigger?.price ?? null, entry, stop, target: goal?.price ?? null, rr, touchedAt: time(armed.from), until: time(armed.until) };
+  }
+  if (cancelled && cancelled.at >= low.length - 16) return { ...base, state: 'cancelled', side: cancelled.side, level: cancelled.level, cancelledAt: time(cancelled.at) };
+  const next = f.nearest(buy ? 'support' : 'resistance', now);
+  if (!next) return { ...base, state: 'no level', side };
+  const h4Range = atr(h4.slice(0, -1)).at(-1);
+  const stop = next.price - sign * 0.5 * h4Range;
+  const goal = f.nearest(buy ? 'resistance' : 'support', now) ?? d.nearest(buy ? 'resistance' : 'support', now);
+  const rr = goal ? ((goal.price - next.price) * sign) / ((next.price - stop) * sign) : 0;
+  return { ...base, state: 'wait', side, level: next.price, entry: next.price, stop, target: goal?.price ?? null, rr, estimate: true, tooClose: rr < 1.5 };
 }

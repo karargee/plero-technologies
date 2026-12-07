@@ -155,6 +155,9 @@ onMounted(async () => {
 
 watch(() => user.value?.id, (id) => {
   if (!id) return
+  // Back to the tool that asked them to sign in.
+  const next = String(route.query.next ?? '')
+  if (/^\/trading(\/[a-z]+)?$/.test(next)) return router.replace(next)
   loadOrders()
   loadJournal()
 }, { immediate: true })

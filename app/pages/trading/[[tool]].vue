@@ -29,6 +29,9 @@ const dark = ref(false)
 const openTrades = ref(0)
 const { sb: accountSb, user: accountUser, ready: accountReady } = useAccount()
 let stopSync: (() => void) | undefined
+// These tools are for people with a Plero account. The rest stay open to everyone.
+const forMembers: Record<string, string> = { analyse: 'Check my trade', snr: 'Malaysian SNR', journal: 'the trade journal' }
+const locked = computed(() => tool.value.view in forMembers && (!accountReady.value || !accountUser.value))
 const countOpen = (e: Event) => (openTrades.value = (e as CustomEvent<number>).detail)
 let app: any
 let host: HTMLElement | undefined
@@ -105,8 +108,26 @@ watch(() => route.path, async (path) => {
       </div>
     </div>
 
-    <div ref="slotEl" class="slot" :class="{ 'is-ready': state === 'ready' }" />
-    <p v-if="state === 'loading'" class="note" role="status">Loading the trading tools.</p>
+    <section v-if="locked" class="gate">
+      <div v-if="accountReady" class="gate__card">
+        <span class="gate__icon"><AppIcon name="shield" :size="28" /></span>
+        <h2>Sign in to use {{ forMembers[tool.view] }}</h2>
+        <p>{{ tool.view === 'journal' ? 'Your trade journal is kept in your Plero account, so it is on every phone and computer you use.' : 'Live buy and sell pictures, strict trades and the SNR routine are for Plero members. An account is free.' }}</p>
+        <ul>
+          <li><AppIcon name="check" :size="18" /> Buy and sell pictures for any market, with stop loss and take profit</li>
+          <li><AppIcon name="check" :size="18" /> Strict mode and the Malaysian SNR routine</li>
+          <li><AppIcon name="check" :size="18" /> Your trade journal and your Plero orders in one place</li>
+        </ul>
+        <div class="gate__actions">
+          <NuxtLink :to="{ path: '/account', query: { mode: 'signup', next: tool.to } }" class="btn btn--primary">Create a free account</NuxtLink>
+          <NuxtLink :to="{ path: '/account', query: { next: tool.to } }" class="btn btn--ghost">Sign in</NuxtLink>
+        </div>
+        <small>Strategies, Fundamentals, Research, Risk and the Advanced chart stay open without an account.</small>
+      </div>
+      <p v-else class="note" role="status">Checking your account.</p>
+    </section>
+    <div ref="slotEl" class="slot" :class="{ 'is-ready': state === 'ready', 'is-locked': locked }" />
+    <p v-if="state === 'loading' && !locked" class="note" role="status">Loading the trading tools.</p>
     <p v-else-if="state === 'failed'" class="note" role="alert">
       The trading tools could not load. Check your connection, then reload this page.
     </p>
@@ -186,6 +207,66 @@ watch(() => route.path, async (path) => {
 }
 .bar button:hover {
   background: var(--indigo-50);
+}
+.gate {
+  padding: clamp(32px, 6vw, 72px) var(--gutter);
+  background: var(--surface-alt);
+}
+.gate__card {
+  display: grid;
+  gap: 14px;
+  justify-items: center;
+  max-width: 560px;
+  margin: 0 auto;
+  padding: clamp(24px, 4vw, 40px);
+  border-radius: var(--radius-lg);
+  background: #fff;
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
+  text-align: center;
+}
+.gate__icon {
+  display: grid;
+  place-items: center;
+  width: 60px;
+  height: 60px;
+  border-radius: 18px;
+  background: linear-gradient(135deg, var(--indigo-500), var(--indigo-400));
+  color: #fff;
+}
+.gate__card h2 {
+  font-size: clamp(22px, 3vw, 28px);
+}
+.gate__card p,
+.gate__card small {
+  color: var(--ink-soft);
+}
+.gate__card ul {
+  display: grid;
+  gap: 8px;
+  margin: 4px 0;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+}
+.gate__card li {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+.gate__card li :first-child {
+  flex: none;
+  color: var(--success);
+  margin-top: 3px;
+}
+.gate__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: center;
+}
+.slot.is-locked {
+  display: none;
 }
 .slot:not(.is-ready) {
   visibility: hidden;

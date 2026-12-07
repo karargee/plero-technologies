@@ -561,6 +561,9 @@ dialog::backdrop { background: rgb(5 7 10 / .6); }
 .st.big b { font-size: 26px; }
 .snr-plan { display: grid; grid-template-columns: minmax(0, 420px) minmax(0, 1fr); gap: 22px; align-items: start; }
 .snr-steps { display: grid; gap: 12px; }
+.snr-pics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: start; }
+.snr .short, .snr-out .short { padding: 12px 14px; border-radius: 12px; background: color-mix(in srgb, var(--accent) 12%, var(--panel)); }
+.snr-out .short.go { background: color-mix(in srgb, var(--up) 18%, var(--panel)); }
 .snr-steps .short { padding: 12px 14px; border-radius: 12px; background: color-mix(in srgb, var(--accent) 12%, var(--panel)); }
 .snr-steps .steps li.done { color: var(--up-text); }
 .pasts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
@@ -781,7 +784,7 @@ td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
   .jhero .art { max-width: 200px; }
   .trade-top { grid-template-columns: 40px minmax(0, 1fr); }
   .trade-top > :last-child { grid-column: 2; justify-self: start; }
-  .snr-plan { grid-template-columns: minmax(0, 1fr); }
+  .snr-plan, .snr-pics { grid-template-columns: minmax(0, 1fr); }
   .snr, .snr-out, .pasts { grid-template-columns: minmax(0, 1fr); }
   .finder__row { grid-template-columns: minmax(0, 1fr); }
   .tiles.jobs, .pickone { grid-template-columns: minmax(0, 1fr); }
