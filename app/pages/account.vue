@@ -21,6 +21,18 @@ const showPw = ref(false)
 const busy = ref(false)
 const problem = ref('')
 const notice = ref('')
+const waiting = ref('') // the email that still has to be confirmed
+const resent = ref(false)
+async function sendAgain() {
+  problem.value = ''
+  try {
+    await acc.resendConfirm(waiting.value || form.email)
+    resent.value = true
+    notice.value = `We sent the link again to ${(waiting.value || form.email).trim()}. It can take a few minutes. Check your spam or promotions folder too.`
+  } catch (err) {
+    problem.value = (err as Error).message
+  }
+}
 
 async function submitAuth() {
   problem.value = ''
@@ -32,7 +44,11 @@ async function submitAuth() {
     if (mode.value === 'in') await acc.signIn(form.email, form.password)
     else if (mode.value === 'up') {
       const now = await acc.signUp(form.name, form.email, form.password)
-      if (!now) notice.value = `We sent a link to ${form.email.trim()}. Open it to confirm your email, then you are in. Check your spam folder if it is not there in a few minutes.`
+      if (!now) {
+        waiting.value = form.email.trim()
+        resent.value = false
+        notice.value = `Almost done. We sent a link to ${form.email.trim()}. Open it to confirm your email, and you are in. Check your spam or promotions folder if it is not there in a few minutes.`
+      }
     } else {
       await acc.sendReset(form.email)
       notice.value = `If ${form.email.trim()} has an account, a link to choose a new password is on its way.`
@@ -40,6 +56,7 @@ async function submitAuth() {
     form.password = ''
   } catch (err) {
     problem.value = (err as Error).message
+    if (/confirm your email/i.test(problem.value)) waiting.value = form.email.trim()
   }
   busy.value = false
 }
@@ -114,6 +131,11 @@ async function loadJournal() {
   }
   journalLoading.value = false
 }
+
+// Arriving from the link in the confirmation email.
+onMounted(() => {
+  if (/type=signup|type=email/.test(location.hash) || route.query.confirmed) flash('Your email is confirmed. Welcome to Plero.')
+})
 
 watch(() => user.value?.id, (id) => {
   if (!id) return
@@ -278,6 +300,7 @@ async function leave() {
 
           <p v-if="problem" class="bad" role="alert">{{ problem }}</p>
           <p v-if="notice" class="good" role="status">{{ notice }}</p>
+          <button v-if="waiting && mode !== 'reset'" type="button" class="btn btn--ghost btn--block" :disabled="resent" @click="sendAgain">{{ resent ? 'Sent again' : 'Send the email again' }}</button>
           <button class="btn btn--primary btn--block" :disabled="busy">
             {{ busy ? 'Please wait' : mode === 'in' ? 'Sign in' : mode === 'up' ? 'Create my account' : 'Send the link' }}
           </button>

@@ -44,7 +44,7 @@ export const statusNames: Record<Order['status'], string> = { pending: 'Pending'
 // Supabase's messages, in plain words.
 export function plainAuthError(message: string) {
   if (/invalid login/i.test(message)) return 'Wrong email or password.'
-  if (/not confirmed/i.test(message)) return 'Please confirm your email first. Open the link we sent you, then sign in.'
+  if (/not confirmed/i.test(message)) return 'Please confirm your email first. Open the link we sent you, then sign in. No email? Press "Send the email again" below.'
   if (/already registered|already exists/i.test(message)) return 'An account with this email already exists. Sign in instead, or reset your password.'
   if (/rate limit|too many/i.test(message)) return 'Too many tries for now. Please wait a few minutes and try again.'
   if (/password should be|at least/i.test(message)) return 'Use a password of at least 8 characters.'
@@ -110,6 +110,12 @@ export function useAccount() {
     if (error) throw new Error(plainAuthError(error.message))
   }
 
+  /** Sends the "confirm your email" message again. */
+  async function resendConfirm(email: string) {
+    const { error } = await sb!.auth.resend({ type: 'signup', email: email.trim(), options: { emailRedirectTo: back() } })
+    if (error) throw new Error(plainAuthError(error.message))
+  }
+
   async function sendReset(email: string) {
     const { error } = await sb!.auth.resetPasswordForEmail(email.trim(), { redirectTo: back() })
     if (error) throw new Error(plainAuthError(error.message))
@@ -140,7 +146,7 @@ export function useAccount() {
     return data.reference as string
   }
 
-  return { sb, session, user, profile, name, ready, recovering, google, loadProfile, signIn, signUp, signInWithGoogle, sendReset, setPassword, signOut, saveProfile, placeOrder }
+  return { sb, session, user, profile, name, ready, recovering, google, loadProfile, signIn, signUp, signInWithGoogle, resendConfirm, sendReset, setPassword, signOut, saveProfile, placeOrder }
 }
 
 // Easy to read out and type: no 0, O, 1 or I.
