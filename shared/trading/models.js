@@ -48,7 +48,7 @@ const lowest = (c, from, to) => {
 };
 
 // Fresh body levels under the price at candle `to`, newest first.
-function bodyLevels(c, range, to) {
+export function bodyLevels(c, range, to) {
   const out = [];
   const floor = new Float64Array(to + 2); // the lowest wick from each candle up to `to`
   floor[to + 1] = Infinity;
@@ -61,14 +61,14 @@ function bodyLevels(c, range, to) {
     // Support: the close line makes a V, and price left with strength.
     const v = price < b && price <= n && Math.max(n, c[k + 2].close, c[k + 3].close) - price > a * 1.2;
     if (v) {
-      if (floor[k + 4] > price && Math.min(c[k + 1].low, c[k + 2].low, c[k + 3].low) > price - a * 0.5) out.push({ i: k, price });
+      if (floor[k + 4] > price && Math.min(c[k + 1].low, c[k + 2].low, c[k + 3].low) > price - a * 0.5) out.push({ i: k, price, kind: 'v' });
       continue;
     }
     // Resistance that became support: the close line made an A, and a later candle closed above it.
     if (price > b && price >= n && price - Math.min(n, c[k + 2].close, c[k + 3].close) > a * 0.8) {
       let broke = -1;
       for (let j = k + 4; j <= to; j++) if (c[j].close > price + a * 0.3) { broke = j; break; }
-      if (broke > 0 && broke < to - 1 && floor[broke + 1] > price) out.push({ i: k, price });
+      if (broke > 0 && broke < to - 1 && floor[broke + 1] > price) out.push({ i: k, price, kind: 'flip' });
     }
   }
   return out;

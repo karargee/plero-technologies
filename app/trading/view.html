@@ -209,6 +209,30 @@
     </div>
   </section>
 
+  <section id="snr" class="view page" hidden>
+    <div class="snr">
+      <section class="panel wide lead">
+        <h2>Malaysian SNR, on its own</h2>
+        <p>This page uses one method only, the published Malaysian SNR routine, so you can test it by itself. Nothing else is mixed in: no indicators and no other methods.</p>
+        <ol class="howto">
+          <li><b>Levels are closes, not wicks.</b> An A level is a rising candle followed by a falling one, at its close (resistance). A V level is a falling candle followed by a rising one, at its close (support). A gap level is a close that the next candle opened away from.</li>
+          <li><b>Fresh until touched.</b> A level is fresh until a wick reaches it. If a candle closes through it, it changes side and is fresh again.</li>
+          <li><b>Storyline.</b> The last daily candle that touched a fresh daily level and closed back away from it sets the direction: up after a bounce from support, down after a drop from resistance.</li>
+          <li><b>Setup.</b> A 4 hour candle touches a fresh 4 hour level on the storyline's side, and does not close through it.</li>
+          <li><b>Entry.</b> A 30 minute candle then closes past its nearest level. Enter at that close.</li>
+          <li><b>Stop and target.</b> Stop past the lowest point since the touch, plus a little room. Target at the next fresh 4 hour level. Skip it if the target is less than 1.5 times the risk.</li>
+        </ol>
+        <form id="snr-form" class="pickone">
+          <label for="snr-market">Market</label>
+          <select id="snr-market"><option value="deriv:frxEURUSD">EUR/USD</option><option value="deriv:frxXAUUSD">Gold/USD</option><option value="deriv:frxGBPUSD">GBP/USD</option><option value="deriv:frxUSDJPY">USD/JPY</option><option value="deriv:R_75">Volatility 75 Index</option></select>
+          <button class="btn main" id="snr-go">Read with SNR only</button>
+        </form>
+      </section>
+      <div id="snr-out" class="snr-out"></div>
+      <section class="panel wide"><h2>How this routine did in past years</h2><div id="snr-past"></div></section>
+    </div>
+  </section>
+
   <section id="risk" class="view page" hidden>
     <div class="risk">
       <section class="panel wide lead">

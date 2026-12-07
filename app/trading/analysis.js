@@ -128,7 +128,7 @@ function explained(t, a) {
   });
 }
 
-function tradeBody(t, a, view) {
+export function tradeBody(t, a, view) {
   const d = digitsFor(a.charts[t.frame]);
   const when = whenFor(t, a);
   const { good, bad } = reasonsFor(t, a);

@@ -6,6 +6,7 @@ import history from '../../shared/trading/history.js';
 import { pastOf } from '../../shared/trading/winrate.js';
 import { strictChecks, strictState } from '../../shared/trading/strict.js';
 import { toolTable } from '../../shared/trading/tools.js';
+import { snrMap } from '../../shared/trading/snr.js';
 import { grader } from '../../shared/trading/grade.js';
 import { fundamentalView } from '../../shared/trading/view.js';
 import { checkPosition, findTrades } from '../../shared/trading/models.js';
@@ -146,7 +147,8 @@ const currenciesIn = (name) => {
   return pair ? [pair[1], pair[2]] : ['USD'];
 };
 
-export async function place(analysis, { market, images, news, today: facts = {} }) {
+// only: one method's trades and nothing else, such as 'level' for the Malaysian SNR page.
+export async function place(analysis, { market, images, news, today: facts = {}, only = null }) {
   if (!analysis.is_chart) return analysis;
   let live = null;
   let today = null; // the market now, even if the screenshot is old
@@ -158,6 +160,7 @@ export async function place(analysis, { market, images, news, today: facts = {} 
   let mine = null;
   let view = null;
   let tools = null;
+  let snr = null;
   try {
     const { groups, problem } = await markets();
     const found = market ? { id: market.symbol, frames: groups.find((g) => g.symbols.some((s) => s.id === market.symbol))?.frames ?? [] } : findMarket(groups, analysis.instrument);
@@ -179,11 +182,12 @@ export async function place(analysis, { market, images, news, today: facts = {} 
       const use = times.best && times.best !== frame ? await candles(found.id, times.best).catch(() => null) : null;
       today = use ? pack(found.id, times.best, use) : packed;
       action = await bothSides(today, (use ?? data).candles, found.frames, analysis, view);
-      const searched = findTrades(looked.byFrame, data.digits, spreads[data.symbol], grader(looked.byFrame, Boolean(data.synthetic)));
+      const searched = findTrades(looked.byFrame, data.digits, spreads[data.symbol], grader(looked.byFrame, Boolean(data.synthetic))).filter((t) => !only || t.model === only);
+      if (only === 'level') snr = snrMap(looked.byFrame);
       trades = searched.map((t) => ({ ...shift(t, looked.byFrame[t.frame].length), past: data.synthetic ? null : pastOf(history, t, data.symbol) }));
       for (const f of new Set(trades.map((t) => t.frame))) charts[f] = chartFor(found.id, f, looked.byFrame[f], data);
       if (action) {
-        for (const side of ['buy', 'sell']) {
+        for (const side of only ? [] : ['buy', 'sell']) {
           if (trades.some((t) => t.side === side)) continue;
           const t = levelTrade(side, { action, today, spread: spreads[data.symbol] ?? 0 });
           if (Math.abs(t.entry - t.stop) > 0) trades.push({ ...t, past: data.synthetic ? null : pastOf(history, { ...t, model: undefined }, data.symbol) });
@@ -217,7 +221,7 @@ export async function place(analysis, { market, images, news, today: facts = {} 
     // A buy stop sits above the price, so its stop loss may be above the price too.
     return [{ ...s, pro, order, state: order === 'stop' ? 'waiting' : stateOf(s.direction, s.plan, live.last) }];
   });
-  if (action) return { ...analysis, setups, live, why, watch: null, action, today, times, charts, mine, view, tools, trades: pickTrades(trades) };
+  if (action) return { ...analysis, setups, live, why, watch: null, action, today, times, charts, mine, view, tools, snr, trades: only ? trades.slice(0, 10) : pickTrades(trades) };
   if (setups.some((s) => s.plan)) return { ...analysis, setups, live, why, watch: null };
 
   // Nothing to place now, so show what would start a trade instead.

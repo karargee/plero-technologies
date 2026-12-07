@@ -113,6 +113,11 @@ export const pagesDefaults = {
     title: 'Research any method or market',
     text: 'Ask Plero a question. You get the rules, what is proven and what is only claimed, and where a method fails.',
   } as Heading,
+  snr: {
+    eyebrow: 'Trading tools',
+    title: 'Malaysian SNR',
+    text: 'The published Malaysian SNR routine on live prices: the storyline, fresh A, V and gap levels, and what to do now. One method, on its own.',
+  } as Heading,
   journal: {
     eyebrow: 'Trading tools',
     title: 'Trade journal',

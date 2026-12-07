@@ -4,7 +4,7 @@ import { strictMarkets, strictState } from '../../shared/trading/strict.js';
 import { markets } from './market.js';
 import { place } from './place.js';
 
-export async function scanMarket(symbol, today) {
+export async function scanMarket(symbol, today, only = null) {
   const { groups } = await markets();
   const group = groups.find((g) => g.symbols.some((s) => s.id === symbol));
   if (!group) throw new UserError('Choose a market from the list.', 404);
@@ -13,7 +13,7 @@ export async function scanMarket(symbol, today) {
   const none = { shown: false, direction: 'long', entry: 0, stop: 0, target: 0 };
   const answer = await place(
     { is_chart: true, instrument: name, last_price: 'Not shown', bias: 'neutral', position: none, readings: [{ timeframe: frame }], setups: [], levels: [] },
-    { market: { symbol, frame }, images: [{ timeframe: frame }], news: today.news, today },
+    { market: { symbol, frame }, images: [{ timeframe: frame }], news: today.news, today, only },
   );
   if (!answer.action) throw new UserError('Live prices for this market did not load. Please try again in a moment.', 502);
   return answer;
