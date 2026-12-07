@@ -267,7 +267,7 @@ function bothSides(a) {
         ['BOS', 'Break of structure: a candle closed past an old high or low, and the move carried on.'], ['CHoCH', 'Change of character: the break went against the last one, which can be the start of a turn.'],
         ['Demand, Supply', 'Where price left fast before. Buyers may be waiting at demand and sellers at supply.'], ['White arrow', 'The route price must take for the idea to work. It is not a forecast.'],
       ].map(([k, v]) => h('div', {}, h('dt', {}, k), h('dd', {}, v)))),
-      h('p', {}, 'Points come from fixed rules about structure, trend, momentum, zones, the fundamentals and your screenshot. They are not a chance of winning. Only finished candles count.'),
+      h('p', {}, 'Points come from fixed rules about structure, trend, momentum, zones and the fundamentals. They are not a chance of winning. Only finished candles count.'),
       h('p', {}, 'The win rates are real. We ran every method over about 178,000 past entries on gold and 11 currency pairs, with the spread paid. They all won about a third of the time at 2 to 1, which is close to even before the spread and a small loss after it. Grade A did better from 2018 onwards, and worse from 2012 to 2017.'),
       h('p', {}, 'So no trade is sure. Use this to be patient, to enter at a planned price and to limit losses, not as a promise of profit.')),
     today.synthetic && h('p', { class: 'hint' }, /boom/i.test(today.symbol) ? 'Boom spikes upward without warning, and a spike can jump past the stop loss of a sell.' : /crash/i.test(today.symbol) ? 'Crash drops without warning, and a drop can jump past the stop loss of a buy.' : 'This index comes from a random number generator, so these marks have no proven edge on it.'),
@@ -560,7 +560,7 @@ export function showAnalysis(a, shots, { ask } = {}) {
 
 /** A market chosen from the list: live prices and fixed rules only. */
 export function showScan(a, again) {
-  box(quickHead(a, 'Plero worked this out from live prices on every timeframe and today\'s fundamentals. For a written explanation, send a screenshot of the chart.'), trades(a),
+  box(quickHead(a, 'Plero worked this out from live prices on every timeframe and today\'s fundamentals.'), trades(a),
     h('section', {}, h('div', { class: 'actions' }, h('button', { class: 'btn main', type: 'button', onclick: again }, 'Check this market again'))));
   settle();
 }
