@@ -95,8 +95,8 @@ export const pagesDefaults = {
   } as Heading,
   tradeCheck: {
     eyebrow: 'Trading tools',
-    title: 'Send a screenshot of your trade.',
-    text: 'Plero marks up the chart for a buy and for a sell, with the stop loss and take profit, and tells you which side is better. Add the same market on two or three timeframes for the fullest answer.',
+    title: 'Find your next trade.',
+    text: 'Search for any market. Plero reads every timeframe and marks up the next buy and the next sell, with the stop loss and take profit, and tells you which side is better.',
   } as Heading,
   strategies: {
     eyebrow: 'Trading tools',

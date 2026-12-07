@@ -2,7 +2,8 @@
   <div class="sky" aria-hidden="true"><i></i><i></i><i></i></div>
   <section id="analyse" class="view" hidden>
     <div class="send">
-      <form id="ask-ai">
+      <!-- Screenshots are switched off on this page. The live chart page still sends its own picture here. -->
+      <form id="ask-ai" hidden>
         <div id="drop">
           <svg viewBox="0 0 48 48" width="44" height="44" aria-hidden="true"><path d="M24 31V11m-8 8 8-8 8 8M9 30v7a3 3 0 0 0 3 3h24a3 3 0 0 0 3-3v-7" fill="none" stroke="currentColor" stroke-width="2.500" stroke-linecap="round" stroke-linejoin="round"/></svg>
           <div id="shots"></div>
@@ -14,10 +15,14 @@
           <button class="btn main" id="go">Ask Plero to check it</button>
         </div>
       </form>
-      <form id="scan" class="pickone">
-        <label for="scan-market">No screenshot? Choose a market</label>
-        <select id="scan-market"><option value="deriv:frxXAUUSD">Gold/USD</option><option value="deriv:frxEURUSD">EUR/USD</option><option value="deriv:frxGBPUSD">GBP/USD</option><option value="deriv:frxUSDJPY">USD/JPY</option><option value="deriv:R_75">Volatility 75 Index</option><option value="deriv:cryBTCUSD">BTC/USD</option></select>
-        <button class="btn" id="scan-go">Show me the trades</button>
+      <form id="scan" class="finder">
+        <label for="scan-find">Search for a market</label>
+        <div class="finder__row">
+          <input type="search" id="scan-find" autocomplete="off" placeholder="Gold, EUR/USD, Volatility 75, Boom 1000, BTC…" aria-describedby="scan-count">
+          <button class="btn main" id="scan-go">Show me the trades</button>
+        </div>
+        <select id="scan-market" aria-label="Market"><option value="deriv:frxXAUUSD">Gold/USD</option><option value="deriv:frxEURUSD">EUR/USD</option><option value="deriv:frxGBPUSD">GBP/USD</option><option value="deriv:frxUSDJPY">USD/JPY</option><option value="deriv:R_75">Volatility 75 Index</option><option value="deriv:cryBTCUSD">BTC/USD</option></select>
+        <p class="hint" id="scan-count" role="status"></p>
       </form>
       <div class="pickone strict-row">
         <label class="switch"><input type="checkbox" id="strict" class="strict-box"><span>Strict mode</span></label>
@@ -25,7 +30,7 @@
         <button class="btn" id="strict-go" type="button">Search all markets</button>
       </div>
       <p class="masters">Plero reads every timeframe, live prices and <a href="/trading/fundamentals" data-go="fundamentals">today's fundamentals</a>, then shows you the next buy and the next sell.</p>
-      <div class="hint" id="privacy"></div>
+      <div class="hint" id="privacy" hidden></div>
     </div>
     <div id="result" aria-live="polite"></div>
     <section id="pictures" hidden></section>
@@ -137,7 +142,7 @@
     <div id="f-weltrade" class="funda" hidden>
       <section class="panel wide warn"><h2>Weltrade's synthetic indices</h2>
         <p>Weltrade's SyntX indices are made by a computer program, like Deriv's synthetics. No news, interest rate or session moves them, and no chart pattern has been shown to predict them. Their prices are only inside Weltrade's own MetaTrader 5, with no public feed, so this site cannot draw live buy and sell pictures for them.</p>
-        <p><b>To check a Weltrade trade:</b> take a screenshot of the chart in MT5, with the market name and the price scale showing, and send it to <a href="/trading" data-go="analyse">Check my trade</a>. Plero reads the prices from your screenshot.</p></section>
+        <p>For the same kind of market with live buy and sell pictures, search for a Deriv Volatility, Boom or Crash index on <a href="/trading" data-go="analyse">Check my trade</a>.</p></section>
       <section class="panel wide"><h2>How each index moves</h2>
         <dl class="rows weltrade">
           <div><dt>FX Vol. 20 to 99</dt><dd>Moves randomly with a fixed amount of movement. The number is how much it moves in a year, in %, so FX Vol. 99 moves about five times as much as FX Vol. 20.</dd></div>
@@ -219,7 +224,7 @@
           <li><b>Fresh until touched.</b> A level is fresh until a wick reaches it. If a candle closes through it, it changes side and is fresh again.</li>
           <li><b>Storyline.</b> The last daily candle that touched a fresh daily level and closed back away from it sets the direction: up after a bounce from support, down after a drop from resistance.</li>
           <li><b>Setup.</b> A 4 hour candle touches a fresh 4 hour level on the storyline's side, and does not close through it.</li>
-          <li><b>Entry.</b> A 30 minute candle then closes past its nearest level. Enter at that close.</li>
+          <li><b>Entry.</b> A 15 minute candle then closes past its nearest level. Enter at that close.</li>
           <li><b>Stop and target.</b> Stop past the lowest point since the touch, plus a little room. Target at the next fresh 4 hour level. Skip it if the target is less than 1.5 times the risk.</li>
         </ol>
         <form id="snr-form" class="pickone">

@@ -13,7 +13,7 @@
 //   Storyline: the last time a daily candle touched a fresh daily level and closed back away from it. A bounce
 //     from support makes the storyline up, a drop from resistance makes it down.
 //   Setup: a 4 hour candle touches a fresh 4 hour level on the storyline's side and does not close through it.
-//   Entry: a candle on the lower chart (30 minutes live) then closes above its nearest fresh resistance (below its
+//   Entry: a candle on the lower chart (15 minutes live) then closes above its nearest fresh resistance (below its
 //     nearest support, for a sell).
 //   Stop loss: past the lowest low since the touch, plus a tenth of a normal lower-chart candle.
 //   Take profit: the nearest fresh 4 hour level beyond the entry, else a daily one. Skipped when that is less
@@ -153,13 +153,13 @@ export function playRoutine({ day, h4, low, lowSpan, cost = 0 }) {
 }
 
 /**
- * The routine on live candles. byFrame holds 1D, 4h and 30m candles, newest last; the last of each is still
+ * The routine on live candles. byFrame holds 1D, 4h and 15m candles, newest last; the last of each is still
  * forming and is not used. Returns the storyline, the fresh 4 hour levels and what to do now for each side.
  */
 export function readNow(byFrame) {
   const day = byFrame['1D']?.slice(0, -1);
   const h4 = byFrame['4h']?.slice(0, -1);
-  const low = byFrame['30m']?.slice(0, -1);
+  const low = byFrame['15m']?.slice(0, -1);
   if (!day?.length || !h4?.length || !low?.length || h4.length < 60 || low.length < 60) return null;
   const story = storyline(day);
   const f = tracker(h4);
@@ -209,7 +209,7 @@ export function levelsNear(candles, n = 4) {
 
 /**
  * What the routine says to do now, from readNow(). state: 'no story' (stay out), 'wait' (for price to reach the
- * next fresh 4 hour level), 'touched' (wait for the 30 minute close past `trigger`) or 'skip' (target too close).
+ * next fresh 4 hour level), 'touched' (wait for the 15 minute close past `trigger`) or 'skip' (target too close).
  */
 export function planNow(r) {
   if (!r) return null;

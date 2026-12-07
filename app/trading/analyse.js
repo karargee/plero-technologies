@@ -217,14 +217,20 @@ export function setupAnalyse() {
   $('strict').addEventListener('change', (e) => setStrict(e.target.checked));
   $('strict-go').addEventListener('click', search);
   fillMarkets();
-  addEventListener('paste', (e) => {
-    if (!here()) return;
-    const files = [...(e.clipboardData?.files ?? [])].filter((f) => f.type.startsWith('image/'));
-    if (files.length) { e.preventDefault(); add(files); }
-  });
-  // Accept drops anywhere, so a near miss does not navigate away from the page.
-  addEventListener('dragover', (e) => { if (!here()) return; e.preventDefault(); $('drop').classList.add('over'); });
-  addEventListener('dragleave', (e) => { if (!e.relatedTarget) $('drop').classList.remove('over'); });
-  addEventListener('drop', (e) => { if (!here()) return; e.preventDefault(); $('drop').classList.remove('over'); add([...e.dataTransfer.files]); });
+  // The search box picks from the list, so a market can be found by typing part of its name.
+  const find = $('scan-find');
+  const choose = () => {
+    const words = find.value.trim().toLowerCase().replace(/[\s/._-]+/g, '');
+    const list = $('scan-market');
+    const options = [...list.options];
+    const hits = words ? options.filter((o) => o.textContent.toLowerCase().replace(/[\s/._-]+/g, '').includes(words) || o.value.toLowerCase().includes(words)) : options;
+    for (const o of options) o.hidden = words ? !hits.includes(o) : false;
+    if (hits.length) list.value = hits[0].value;
+    $('scan-count').textContent = !words ? '' : hits.length ? `${hits.length} ${hits.length === 1 ? 'market' : 'markets'} found. Showing ${hits[0].textContent}.` : 'No market with that name. Try another word, such as gold or volatility.';
+    $('scan-go').disabled = Boolean(words) && !hits.length;
+  };
+  find.addEventListener('input', choose);
+  $('scan-market').addEventListener('change', () => { find.value = ''; choose(); });
+  void here;
   showShots();
 }

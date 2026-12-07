@@ -4,7 +4,7 @@ import { route, share } from '../../trading/handler.js'
 import { candles, markets } from '../../trading/market.js'
 
 // The Malaysian SNR page: the published routine on live prices, and nothing else. No screenshot and no AI.
-const frames = ['1D', '4h', '1h', '30m', '15m'] as const
+const frames = ['1D', '4h', '1h', '15m'] as const
 export default route(async (event: any) => {
   const symbol = String(getQuery(event).symbol ?? '')
   const { groups } = await markets()
@@ -18,7 +18,7 @@ export default route(async (event: any) => {
   share(event, 30)
   return {
     symbol, name: info.symbol, source: info.source, digits: info.digits, synthetic: Boolean(info.synthetic), closed: Boolean(info.closed),
-    last: byFrame['30m'].at(-1).close,
+    last: byFrame['15m'].at(-1).close,
     story: read.story, plan: planNow(read), touched: read.touched,
     levels: Object.fromEntries(['1D', '4h', '1h', '15m'].map((f) => [f, levelsNear(byFrame[f])])),
     bars: byFrame['4h'].slice(-52).map((c: any) => [c.open, c.high, c.low, c.close]),

@@ -8,7 +8,7 @@ const kinds = { A: 'A level', V: 'V level', gap: 'Gap level' };
 let busy = false;
 
 // The routine over 2012 to 2022 on gold and 11 currency pairs, with the spread paid. The lower chart was 1 hour,
-// because there is no 30 minute history that long. Worked out by shared/trading/msnr.js, playRoutine.
+// because there is no 15 minute history that long. Worked out by shared/trading/msnr.js, playRoutine.
 const PAST = { n: 2823, won: 30.7, average: -0.085, good: 3, years: 11, rr: 2.55, need: 30 };
 
 function storyPanel(a) {
@@ -42,26 +42,26 @@ function planPanel(a) {
   }
   const buy = p.side === 'buy';
   const steps = p.state === 'wait'
-    ? [[`Price ${buy ? 'falls' : 'rises'} to the fresh 4 hour level at ${price(p.level, d)}`, false], [`A 4 hour candle touches it and closes back ${buy ? 'above' : 'below'} it, not through it`, false], [`Then a 30 minute candle closes ${buy ? 'above' : 'below'} its nearest level. Enter at that close`, false]]
-    : [[`A 4 hour candle touched ${price(p.level, d)} and closed back ${buy ? 'above' : 'below'} it`, true], [`A 30 minute candle closes ${buy ? 'above' : 'below'} ${p.trigger ? price(p.trigger, d) : 'its nearest level'}`, false], [`Enter at that close. Stop ${buy ? 'below' : 'above'} ${price(p.stop, d)}`, false]];
+    ? [[`Price ${buy ? 'falls' : 'rises'} to the fresh 4 hour level at ${price(p.level, d)}`, false], [`A 4 hour candle touches it and closes back ${buy ? 'above' : 'below'} it, not through it`, false], [`Then a 15 minute candle closes ${buy ? 'above' : 'below'} its nearest level. Enter at that close`, false]]
+    : [[`A 4 hour candle touched ${price(p.level, d)} and closed back ${buy ? 'above' : 'below'} it`, true], [`A 15 minute candle closes ${buy ? 'above' : 'below'} ${p.trigger ? price(p.trigger, d) : 'its nearest level'}`, false], [`Enter at that close. Stop ${buy ? 'below' : 'above'} ${price(p.stop, d)}`, false]];
   const view = {
     made: Date.now(), market: a.name, sub: '4h chart, Malaysian SNR routine', digits: d, tone: p.side,
     label: p.state === 'skip' ? 'SKIP' : `SNR ${p.side.toUpperCase()}`, bars: a.bars,
     zones: p.target ? [[p.entry, p.target, 1], [p.entry, p.stop, 0]] : [[p.entry, p.stop, 0]], path: p.target ? [p.entry, p.target] : undefined,
     levels: [...(p.target ? [['Target, next fresh level', p.target, 'up']] : []), [p.state === 'wait' ? 'Fresh level' : 'Entry', p.entry, 'entry'], ['Price now', a.last, 'now'], [p.estimate ? 'Stop loss (estimate)' : 'Stop loss', p.stop, 'down']],
-    when: { ready: false, state: p.state === 'wait' ? 'WAIT FOR PRICE' : p.state === 'skip' ? 'TARGET TOO CLOSE' : 'WAIT FOR THE 30 MINUTE CLOSE', steps },
+    when: { ready: false, state: p.state === 'wait' ? 'WAIT FOR PRICE' : p.state === 'skip' ? 'TARGET TOO CLOSE' : 'WAIT FOR THE 15 MINUTE CLOSE', steps },
     foot: p.target ? `Target is ${p.rr.toFixed(1)} times the risk` : 'No fresh level beyond for a target',
   };
   return h('section', { class: 'panel wide' }, h('h2', {}, 'What to do now'),
     h('div', { class: 'snr-plan' }, tradeCard(view),
       h('div', { class: 'snr-steps' },
-        h('p', { class: 'short' }, h('b', {}, 'In short: '), p.state === 'skip' ? `Skip it. The next fresh level is only ${p.rr.toFixed(1)} times the risk away, and the routine needs at least 1.5.` : p.state === 'wait' ? `Do not ${p.side} yet. Wait for price to reach ${price(p.level, d)}.${p.tooClose ? ` As things stand the next fresh level is only ${p.rr.toFixed(1)} times the risk away, so the routine would probably skip it. That can change after the touch.` : ''}` : `Price has touched the level. Wait for the 30 minute confirmation before you ${p.side}.`),
+        h('p', { class: 'short' }, h('b', {}, 'In short: '), p.state === 'skip' ? `Skip it. The next fresh level is only ${p.rr.toFixed(1)} times the risk away, and the routine needs at least 1.5.` : p.state === 'wait' ? `Do not ${p.side} yet. Wait for price to reach ${price(p.level, d)}.${p.tooClose ? ` As things stand the next fresh level is only ${p.rr.toFixed(1)} times the risk away, so the routine would probably skip it. That can change after the touch.` : ''}` : `Price has touched the level. Wait for the 15 minute confirmation before you ${p.side}.`),
         h('ol', { class: 'steps' }, steps.map(([t, done]) => h('li', { class: done ? 'done' : '' }, t))),
         h('dl', { class: 'orders' },
           h('div', {}, h('dt', {}, p.state === 'wait' ? 'Level to wait for' : 'Enter past'), h('dd', { class: 'num' }, price(p.state === 'wait' ? p.level : (p.trigger ?? p.entry), d))),
           h('div', { class: 'loss' }, h('dt', {}, p.estimate ? 'Stop loss, about' : 'Stop loss'), h('dd', { class: 'num' }, price(p.stop, d))),
           p.target && h('div', { class: 'gain' }, h('dt', {}, 'Take profit'), h('dd', { class: 'num' }, price(p.target, d)))),
-        h('p', { class: 'hint' }, p.estimate ? 'The stop loss is an estimate. The routine puts it past the lowest point between the touch and the entry, plus a little room, so it is only known after the touch.' : 'Stop: past the lowest point since the touch, plus a tenth of a normal 30 minute candle. Target: the nearest fresh 4 hour level beyond, or a daily one.'),
+        h('p', { class: 'hint' }, p.estimate ? 'The stop loss is an estimate. The routine puts it past the lowest point between the touch and the entry, plus a little room, so it is only known after the touch.' : 'Stop: past the lowest point since the touch, plus a tenth of a normal 15 minute candle. Target: the nearest fresh 4 hour level beyond, or a daily one.'),
         a.synthetic && h('p', { class: 'late' }, 'This index comes from a random number generator. No method has a proven edge on it.'))));
 }
 
@@ -71,7 +71,7 @@ function record() {
     h('div', { class: 'rate' }, h('strong', { class: ahead ? 'up' : 'down' }, `${PAST.won}%`), h('span', {}, `won of ${PAST.n.toLocaleString('en-US')} trades`)),
     h('div', { class: 'meter', role: 'img', 'aria-label': `Won ${PAST.won}%, needs about ${PAST.need}%` }, h('i', { class: ahead ? 'gain' : 'loss', style: `width:${PAST.won}%` }), h('b', { style: `left:${PAST.need}%` })),
     h('p', {}, `Its targets were far, ${PAST.rr} times the risk on average, so it needed to win about ${PAST.need}% to break even. The average result was ${PAST.average} for every 1 risked: close to even, a little below. It was ahead in ${PAST.good} of ${PAST.years} years.`),
-    h('p', { class: 'hint' }, 'The same routine as on this page, run over 2012 to 2022 on gold and 11 currency pairs, with the spread paid. Over that long a history there are only 1 hour candles, so the 1 hour chart stood in for the 30 minute one. No method is sure: keep each trade small.')));
+    h('p', { class: 'hint' }, 'The same routine as on this page, run over 2012 to 2022 on gold and 11 currency pairs, with the spread paid. Over that long a history there are only 1 hour candles, so the 1 hour chart stood in for the 15 minute one. No method is sure: keep each trade small.')));
 }
 
 async function check(e) {
@@ -96,7 +96,7 @@ async function fill() {
   const list = $('snr-market');
   try {
     const { groups } = await call('/api/trading/markets');
-    const keepers = groups.filter((g) => ['1D', '4h', '1h', '30m', '15m'].every((f) => g.frames.includes(f)));
+    const keepers = groups.filter((g) => ['1D', '4h', '1h', '15m'].every((f) => g.frames.includes(f)));
     list.replaceChildren(...keepers.map((g) => h('optgroup', { label: g.name }, g.symbols.map((s) => h('option', { value: s.id }, s.name)))));
   } catch { /* the short list stays */ }
   list.value = remember('snr', 'deriv:frxEURUSD');
