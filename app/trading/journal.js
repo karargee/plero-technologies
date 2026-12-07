@@ -82,21 +82,42 @@ function showPlan() {
 // The running total, one step for each finished trade.
 function curve(closed) {
   const currency = closed[0].currency;
-  const W = Math.max(240, ($('stats').clientWidth || 840) - 42); // real width, so the text keeps its size
-  const H = 150, left = 8, right = 8, top = 12, bottom = 24;
+  const W = Math.max(260, ($('stats').clientWidth || 840) - 56); // real width, so the text keeps its size
+  const H = 170, left = 4, right = 10, top = 14, bottom = 26;
   let sum = 0;
   const values = [0, ...closed.map((t) => (sum += t.money))];
-  const hi = Math.max(...values);
-  const span = hi - Math.min(...values) || 1;
+  const hi = Math.max(...values, 0);
+  const lo = Math.min(...values, 0);
+  const span = hi - lo || 1;
   const x = (i) => left + (i * (W - left - right)) / (values.length - 1);
   const y = (v) => top + ((hi - v) / span) * (H - top - bottom);
-  const label = (X, t, anchor) => svg('text', { x: X, y: H - 5, fill: 'var(--soft)', 'font-size': 13, 'text-anchor': anchor }, t);
-  return svg('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `Running total, now ${money(sum, currency)}` },
-    svg('line', { x1: left, x2: W - right, y1: y(0), y2: y(0), stroke: 'var(--line)', 'stroke-width': 1 }),
-    svg('polyline', { points: values.map((v, i) => `${x(i)},${y(v)}`).join(' '), fill: 'none', stroke: 'var(--accent)', 'stroke-width': 2.5, 'stroke-linejoin': 'round' }),
-    svg('circle', { cx: x(values.length - 1), cy: y(sum), r: 5, fill: 'var(--accent)' }),
+  const line = values.map((v, i) => `${x(i)},${y(v)}`).join(' ');
+  const colour = sum >= 0 ? '#5fe3bd' : '#ff8a78';
+  const id = `g${Math.random().toString(36).slice(2, 8)}`;
+  const label = (X, t, anchor) => svg('text', { x: X, y: H - 6, fill: 'rgb(255 255 255 / .55)', 'font-size': 12.5, 'text-anchor': anchor }, t);
+  return svg('svg', { class: 'curve', viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `Running total, now ${money(sum, currency)}` },
+    svg('defs', {}, svg('linearGradient', { id, x1: 0, x2: 0, y1: 0, y2: 1 }, svg('stop', { offset: '0%', 'stop-color': colour, 'stop-opacity': 0.42 }), svg('stop', { offset: '100%', 'stop-color': colour, 'stop-opacity': 0 }))),
+    svg('line', { x1: left, x2: W - right, y1: y(0), y2: y(0), stroke: 'rgb(255 255 255 / .22)', 'stroke-width': 1, 'stroke-dasharray': '4 5' }),
+    svg('polygon', { points: `${x(0)},${y(0)} ${line} ${x(values.length - 1)},${y(0)}`, fill: `url(#${id})` }),
+    svg('polyline', { class: 'draw', points: line, fill: 'none', stroke: colour, 'stroke-width': 3, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }),
+    values.length <= 40 && values.slice(1).map((v, k) => svg('circle', { cx: x(k + 1), cy: y(v), r: 3, fill: closed[k].money > 0 ? '#5fe3bd' : '#ff8a78' })),
+    svg('circle', { cx: x(values.length - 1), cy: y(sum), r: 6, fill: colour, stroke: '#fff', 'stroke-width': 2 }),
     label(left, 'First trade', 'start'), label(W - right, 'Latest', 'end'));
 }
+
+// The win rate as a ring, with a mark where it needs to be.
+function ring(rate, need) {
+  const R = 46, C = 2 * Math.PI * R;
+  const mark = need ? (need / 100) * 360 - 90 : null;
+  return svg('svg', { class: 'ring', viewBox: '0 0 120 120', role: 'img', 'aria-label': `Win rate ${Math.round(rate)}%${need ? `, needs ${Math.round(need)}%` : ''}` },
+    svg('circle', { cx: 60, cy: 60, r: R, fill: 'none', stroke: 'rgb(255 255 255 / .14)', 'stroke-width': 11 }),
+    svg('circle', { class: 'arc', cx: 60, cy: 60, r: R, fill: 'none', stroke: need && rate < need ? '#ff8a78' : '#5fe3bd', 'stroke-width': 11, 'stroke-linecap': 'round', 'stroke-dasharray': `${(C * rate) / 100} ${C}`, transform: 'rotate(-90 60 60)' }),
+    mark !== null && svg('line', { x1: 60 + 36 * Math.cos((mark * Math.PI) / 180), y1: 60 + 36 * Math.sin((mark * Math.PI) / 180), x2: 60 + 58 * Math.cos((mark * Math.PI) / 180), y2: 60 + 58 * Math.sin((mark * Math.PI) / 180), stroke: '#ffd479', 'stroke-width': 3, 'stroke-linecap': 'round' }),
+    svg('text', { x: 60, y: 60, 'text-anchor': 'middle', fill: '#fff', 'font-size': 26, 'font-weight': 700, 'font-family': 'Sora, Inter, sans-serif' }, `${Math.round(rate)}%`),
+    svg('text', { x: 60, y: 80, 'text-anchor': 'middle', fill: 'rgb(255 255 255 / .6)', 'font-size': 11 }, 'won'));
+}
+
+const initials = (name) => (String(name).match(/[A-Z0-9]/gi) ?? ['?']).slice(0, 2).join('').toUpperCase();
 
 const states = {
   won: ['Take profit reached', 'won'], lost: ['Stop loss reached', 'lost'], running: ['Open now', 'running'], waiting: ['Waiting for the entry price', 'waiting'],
@@ -133,15 +154,25 @@ function track(t, live) {
 function item(t) {
   const live = !t.closed && lives.get(t.id);
   const view = remember('journal-pictures', {})[t.id];
-  const prices = [['Entry', t.entry], ['Stop loss', t.stop], ['Take profit', t.target]].filter(([, p]) => p).map(([k, p]) => `${k} ${price(p)}`).join(', ');
+  const prices = [['Entry', t.entry], ['SL', t.stop], ['TP', t.target]].filter(([, p]) => p);
   const picture = h('div', {});
-  return h('li', { class: `panel trade ${t.closed ? (t.money > 0 ? 'good' : 'poor') : 'open'}` },
+  const state = t.closed ? (t.money > 0 ? 'good' : 'poor') : 'open';
+  return h('li', { class: `panel trade ${state}` },
     h('div', { class: 'trade-top' },
-      h('div', {}, h('b', {}, t.market), h('span', { class: `badge ${t.side}` }, t.side === 'long' ? 'Buy' : 'Sell'), t.grade && h('span', { class: 'badge' }, `Grade ${t.grade}`)),
-      t.closed ? h('strong', { class: tone(t.money) }, money(t.money, t.currency)) : h('span', { class: `badge now ${live?.state ?? ''}` }, live ? states[live.state][0] : 'Still open')),
-    h('p', { class: 'hint' }, new Date(t.date).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' }), (t.method || t.frame) && `. ${[t.method, t.frame].filter(Boolean).join(', ')}`, prices && `. ${prices}`),
+      h('span', { class: `mark ${t.side}` }, initials(t.market)),
+      h('div', { class: 'who' },
+        h('b', {}, t.market),
+        h('div', { class: 'chips' },
+          h('span', { class: `badge ${t.side}` }, t.side === 'long' ? '▲ Buy' : '▼ Sell'),
+          t.method && h('span', { class: 'chip' }, t.method),
+          t.frame && h('span', { class: 'chip' }, t.frame),
+          t.grade && h('span', { class: `chip g${t.grade}` }, `Grade ${t.grade}`))),
+      t.closed ? h('strong', { class: `pl ${tone(t.money)}` }, money(t.money, t.currency)) : h('span', { class: `badge now ${live?.state ?? ''}` }, live ? states[live.state][0] : 'Still open')),
+    h('div', { class: 'facts' },
+      h('span', {}, new Date(t.date).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' })),
+      prices.map(([k, p]) => h('span', {}, h('small', {}, k), ` ${price(p)}`))),
     live && [track(t, live), live.state === 'running' && h('p', { class: tone(live.r) }, `${live.r >= 0 ? 'Ahead' : 'Behind'} by ${Math.abs(live.r).toFixed(1)} times what you risk.`)],
-    t.note && h('p', {}, t.note),
+    t.note && h('p', { class: 'note' }, t.note),
     view && h('details', { ontoggle: (e) => { if (e.target.open && !picture.childElementCount) { try { picture.append(tradeCard(view, { quiet: true })); } catch { picture.textContent = 'This picture could not be drawn.'; } } } }, h('summary', {}, 'See the picture'), picture),
     !t.closed && ending(t),
     deleteButton(() => { change((all) => all.filter((x) => x.id !== t.id)); forget(t.id); }));
@@ -162,27 +193,52 @@ function calendar(days, currency) {
 
 function board(a) {
   const open = trades.filter((t) => !t.closed).length;
-  if (!a) return [h('section', { class: 'panel' }, h('h2', {}, open ? `${open} open ${open === 1 ? 'trade' : 'trades'}` : 'Your results will show here'), h('p', { class: 'hint' }, open ? 'When one ends, press Won or Lost under it. Your win rate, total and best markets will show here.' : 'Save a trade from Check my trade with one tap, or add one yourself. Then you will see your win rate, your total and what works for you.'))];
-  const tile = (k, v, more, cls) => h('div', {}, h('dt', {}, k), h('dd', { class: cls }, v), h('small', {}, more));
+  if (!a) {
+    return [h('section', { class: 'jhero empty' },
+      h('div', {}, h('span', { class: 'eyebrow' }, 'Your trade journal'),
+        h('h2', {}, open ? `${open} open ${open === 1 ? 'trade' : 'trades'}` : 'Every trade, in one place'),
+        h('p', {}, open ? 'When one ends, press Won or Lost under it. Your total, win rate and best markets will appear here.' : 'Save a trade from Check my trade with one tap, or add one yourself. You will see your total, your win rate and what really works for you.'),
+        h('div', { class: 'actions' }, h('a', { class: 'btn main', href: '/trading', 'data-go': 'analyse' }, 'Check a trade'), h('button', { class: 'btn ghost', type: 'button', onclick: () => { $('j-add').open = true; $('p-market').focus(); } }, 'Add a trade'))),
+      svg('svg', { class: 'art', viewBox: '0 0 200 120', 'aria-hidden': 'true' },
+        [[18, 70, 30], [44, 54, 46], [70, 62, 38], [96, 38, 62], [122, 46, 54], [148, 22, 78], [174, 30, 70]].map(([X, Y, ht], k) => svg('rect', { x: X, y: Y, width: 14, height: ht, rx: 4, fill: k % 3 === 2 ? 'rgb(255 138 120 / .8)' : 'rgb(95 227 189 / .85)' })),
+        svg('polyline', { points: '10,96 40,80 70,86 100,58 130,64 160,36 190,28', fill: 'none', stroke: '#fff', 'stroke-width': 3, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', opacity: 0.85 })))];
+  }
   const { totals, closed } = summary(trades);
+  const mine = closed.filter((t) => t.currency === a.currency);
+  const won = mine.filter((t) => t.money > 0).reduce((s, t) => s + t.money, 0);
+  const lost = -mine.filter((t) => t.money < 0).reduce((s, t) => s + t.money, 0);
+  const best = mine.reduce((b, t) => (t.money > (b?.money ?? -Infinity) ? t : b), null);
+  const stat = (k, v, cls = '') => h('div', {}, h('dt', {}, k), h('dd', { class: cls }, v));
   return [
-    h('section', { class: 'panel' }, h('h2', {}, 'Your results'),
-      h('dl', { class: 'tiles' },
-        tile('Total', money(a.total, a.currency), totals.length > 1 ? `Also ${totals.filter(([c]) => c !== a.currency).map(([c, n]) => money(n, c)).join(', ')}` : `${a.n} finished ${a.n === 1 ? 'trade' : 'trades'}`, tone(a.total)),
-        tile('Win rate', `${Math.round(a.rate)}%`, a.need ? `You need ${Math.round(a.need)}% with your average win and loss` : 'Needs at least one win and one loss to compare', a.need ? (a.rate >= a.need ? 'up' : 'down') : ''),
-        tile('Average win', a.win ? money(a.win, a.currency) : 'None yet', a.loss ? `Average loss ${money(-a.loss, a.currency)}` : 'No losses yet', ''),
-        tile(a.streak > 0 ? 'Wins in a row' : 'Losses in a row', Math.abs(a.streak), a.streak <= -3 ? 'A good time to stop for today' : `${open} still open`, a.streak > 0 ? 'up' : 'down')),
+    h('section', { class: 'jhero' },
+      h('div', { class: 'jhero__top' },
+        h('div', { class: 'big' },
+          h('span', { class: 'eyebrow' }, 'Your results'),
+          h('strong', { class: a.total >= 0 ? 'pos' : 'neg' }, money(a.total, a.currency)),
+          h('p', {}, `${a.n} finished ${a.n === 1 ? 'trade' : 'trades'}${open ? ` · ${open} open` : ''}${totals.length > 1 ? ` · also ${totals.filter(([c]) => c !== a.currency).map(([c, n]) => money(n, c)).join(', ')}` : ''}`)),
+        h('div', { class: 'rate' }, ring(a.rate, a.need), h('p', {}, a.need ? (a.rate >= a.need ? `Above the ${Math.round(a.need)}% you need` : `Below the ${Math.round(a.need)}% you need`) : 'Needs a win and a loss to compare'))),
       a.n > 1 && closed.every((t) => t.currency === a.currency) && curve(closed),
-      a.n < 30 && h('p', { class: 'hint' }, `${a.n} finished ${a.n === 1 ? 'trade is' : 'trades are'} too few to judge by. Aim for at least 30 done the same way.`)),
+      h('dl', { class: 'jstats' },
+        stat('Average win', a.win ? money(a.win, a.currency) : '–', 'pos'),
+        stat('Average loss', a.loss ? money(-a.loss, a.currency) : '–', 'neg'),
+        stat('Profit factor', lost ? (won / lost).toFixed(2) : won ? '∞' : '–'),
+        stat('Best trade', best && best.money > 0 ? money(best.money, a.currency) : '–', 'pos'),
+        stat(a.streak > 0 ? 'Wins in a row' : 'Losses in a row', String(Math.abs(a.streak)), a.streak > 0 ? 'pos' : 'neg')),
+      (a.n < 30 || a.streak <= -3) && h('p', { class: 'jhero__note' }, a.streak <= -3 ? 'Three losses in a row. A good time to stop for today and come back fresh.' : `${a.n} finished ${a.n === 1 ? 'trade is' : 'trades are'} too few to judge by. Aim for at least 30 done the same way.`)),
   ];
 }
 
 function habits(a) {
-  const table = (title, rows) => h('section', {}, h('h3', {}, title), h('div', { class: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, h('span', { class: 'sr' }, 'Name')), ['Trades', 'Won', 'Total'].map((x) => h('th', { class: 'n' }, x)))),
-    h('tbody', {}, rows.slice(0, 8).map((g) => h('tr', {}, h('td', {}, g.name), h('td', { class: 'n' }, g.n), h('td', { class: 'n' }, `${Math.round((100 * g.won) / g.n)}%`), h('td', { class: `n ${tone(g.total)}` }, money(g.total, a.currency))))))));
+  const bars = (title, rows) => {
+    const most = Math.max(...rows.map((g) => Math.abs(g.total)), 1);
+    return h('section', {}, h('h3', {}, title), h('ul', { class: 'hbars' }, rows.slice(0, 8).map((g) => h('li', {},
+      h('div', { class: 'hb-top' }, h('b', {}, g.name), h('span', { class: `num ${tone(g.total)}` }, money(g.total, a.currency))),
+      h('div', { class: 'hb-track' }, h('i', { class: g.total >= 0 ? 'gain' : 'loss', style: `width:${Math.max(4, (100 * Math.abs(g.total)) / most)}%` })),
+      h('small', {}, `${g.n} ${g.n === 1 ? 'trade' : 'trades'} · ${Math.round((100 * g.won) / g.n)}% won`)))));
+  };
   return [
-    h('section', { class: 'panel' }, h('h2', {}, 'Last five weeks'), calendar(a.days, a.currency)),
-    h('section', { class: 'panel what' }, table('What works for you', a.methods), table('By market', a.markets)),
+    h('section', { class: 'panel' }, h('div', { class: 'split' }, h('h2', {}, 'Last five weeks'), h('div', { class: 'legend2' }, h('span', { class: 'g' }, 'Profit'), h('span', { class: 'l' }, 'Loss'))), calendar(a.days, a.currency)),
+    h('section', { class: 'panel what' }, bars('What works for you', a.methods), bars('By market', a.markets)),
   ];
 }
 
@@ -329,7 +385,7 @@ export function planTrade({ market, side = 'long', entry = '', stop = '', target
 export function setupJournal() {
   new ResizeObserver(() => requestAnimationFrame(() => {
     // Only the line is redrawn, so a half-typed amount is kept.
-    const old = $('stats').querySelector('svg');
+    const old = $('stats').querySelector('svg.curve');
     if (old && !$('journal').hidden) old.replaceWith(curve(summary(trades).closed));
   })).observe($('journal'));
   $('p-account').value = size.account;
