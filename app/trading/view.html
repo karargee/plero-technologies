@@ -104,7 +104,7 @@
   </section>
 
   <section id="fundamentals" class="view page" hidden>
-    <div class="bar"><div class="seg" id="f-tabs" role="group" aria-label="What you trade"><button type="button" value="forex">Forex and gold</button><button type="button" value="synthetic">Deriv synthetics</button></div></div>
+    <div class="bar"><div class="seg" id="f-tabs" role="group" aria-label="What you trade"><button type="button" value="forex">Forex and gold</button><button type="button" value="synthetic">Deriv synthetics</button><button type="button" value="weltrade">Weltrade SyntX</button></div></div>
 
     <div id="f-forex" class="funda">
       <section class="panel next-news wide" id="f-next" aria-live="off"></section>
@@ -132,6 +132,41 @@
         <li><b>The US dollar.</b> Gold is priced in dollars, so a stronger dollar often pushes it down.</li>
         <li><b>Fear.</b> People often buy gold when there is war, a banking problem or a market crash.</li>
         <li><b>Inflation.</b> High inflation can lift gold, unless it makes the central bank raise rates quickly.</li></ul></section>
+    </div>
+
+    <div id="f-weltrade" class="funda" hidden>
+      <section class="panel wide warn"><h2>Weltrade's synthetic indices</h2>
+        <p>Weltrade's SyntX indices are made by a computer program, like Deriv's synthetics. No news, interest rate or session moves them, and no chart pattern has been shown to predict them. Their prices are only inside Weltrade's own MetaTrader 5, with no public feed, so this site cannot draw live buy and sell pictures for them.</p>
+        <p><b>To check a Weltrade trade:</b> take a screenshot of the chart in MT5, with the market name and the price scale showing, and send it to <a href="/trading" data-go="analyse">Check my trade</a>. Plero reads the prices from your screenshot.</p></section>
+      <section class="panel wide"><h2>How each index moves</h2>
+        <dl class="rows weltrade">
+          <div><dt>FX Vol. 20 to 99</dt><dd>Moves randomly with a fixed amount of movement. The number is how much it moves in a year, in %, so FX Vol. 99 moves about five times as much as FX Vol. 20.</dd></div>
+          <div><dt>SFX Vol.</dt><dd>Like FX Vol., with sudden jumps up or down added, like surprise news.</dd></div>
+          <div><dt>PainX</dt><dd>Rises in small steps, then drops sharply about once every 400 to 1,200 ticks.</dd></div>
+          <div><dt>GainX</dt><dd>The mirror of PainX: falls in small steps, then jumps up about once every 400 to 1,200 ticks.</dd></div>
+          <div><dt>FlipX 1 to 5</dt><dd>Every tick goes up or down with the same chance, by a step of a fixed size. Higher numbers take bigger steps.</dd></div>
+          <div><dt>SwitchX</dt><dd>Starts like GainX, then switches to behaving like PainX after a jump.</dd></div>
+          <div><dt>TrendX</dt><dd>Switches between PainX and GainX behaviour, depending on its last jumps.</dd></div>
+        </dl>
+        <p class="hint">From Weltrade's own help pages. Weltrade can change how its indices work, so check their site for the latest.</p></section>
+      <section class="panel"><h2>How far FX Vol. moves</h2>
+        <div class="sizes">
+          <label>Index<select id="w-vol"><option>20</option><option>25</option><option>30</option><option>40</option><option selected>50</option><option>60</option><option>70</option><option>75</option><option>80</option><option>90</option><option>99</option></select></label>
+          <label>Price now<input type="number" id="w-price" inputmode="decimal" min="0" step="any" value="10000"></label>
+          <label>Time<select id="w-minutes"><option value="5">5 minutes</option><option value="15">15 minutes</option><option value="60" selected>1 hour</option><option value="240">4 hours</option><option value="1440">1 day</option></select></label>
+        </div>
+        <div id="w-move" class="answer" aria-live="polite"></div></section>
+      <section class="panel"><h2>Chance of a PainX or GainX jump</h2>
+        <label>How many ticks will you hold?<input type="number" id="w-ticks" inputmode="numeric" min="1" step="1" value="300"></label>
+        <div id="w-jump" class="answer" aria-live="polite"></div></section>
+      <section class="panel wide"><h2>Before you trade them</h2>
+        <ol class="howto">
+          <li><b>Start on a Weltrade demo account</b>, and keep a journal of every trade on the Journal page.</li>
+          <li><b>Size by the stop loss.</b> Use the lot size calculator on the <a href="/trading/risk" data-go="risk">Risk</a> page, and check the contract size in MT5: right-click the market in Market Watch, then Specification.</li>
+          <li><b>Do not hold against the jump.</b> A sell on PainX or a buy on GainX can be wiped out in one tick, past your stop loss.</li>
+          <li><b>Be careful with bots that double after a loss.</b> Try any money plan in the bot tester on the Deriv synthetics tab first. On random indices, no money plan changes the average result.</li>
+        </ol>
+        <p class="late">Trading synthetic indices carries a high risk of losing money. Plero is not connected to Weltrade.</p></section>
     </div>
 
     <div id="f-synthetic" class="funda" hidden>

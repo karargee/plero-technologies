@@ -33,12 +33,15 @@ async function myfxbook(path) {
   return null;
 }
 
-export const crowd = () => cached('crowd', 900_000, async () => {
+let crowdFailed = 0;
+export const crowd = () => cached(`crowd ${crowdFailed}`, 900_000, async () => {
   try {
     const body = await myfxbook('get-community-outlook.json');
     return body ? { list: readOutlook(body), time: Date.now() } : { list: null, problem: 'not set up' };
   } catch (err) {
     session = null;
+    // Kept for a minute only, so a corrected password is used soon.
+    setTimeout(() => { crowdFailed += 1; }, 60_000);
     return { list: null, problem: String(err.message ?? err).replace(/password=[^&\s]*/gi, 'password=hidden').slice(0, 200) };
   }
 });

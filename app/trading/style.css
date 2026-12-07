@@ -536,6 +536,8 @@ dialog::backdrop { background: rgb(5 7 10 / .6); }
 .flows .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .flows .tiles dd { font-size: 24px; }
 
+.rows.weltrade dt { font-weight: 700; }
+
 /* Journal */
 .ledger .side, #habits { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
 #habits:empty { display: none; }

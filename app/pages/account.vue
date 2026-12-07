@@ -134,8 +134,22 @@ async function loadJournal() {
   journalLoading.value = false
 }
 
-// Arriving from the link in the confirmation email.
-onMounted(() => {
+// Arriving from a link in a Plero email. The emails link straight to pleropay.com with a one-time code, and the
+// code is checked here, so the person never sees another web address.
+const checking = ref(false)
+onMounted(async () => {
+  const hash = typeof route.query.token_hash === 'string' ? route.query.token_hash : ''
+  const kind = String(route.query.type ?? '')
+  if (hash && sb && ['email', 'signup', 'recovery', 'email_change'].includes(kind)) {
+    checking.value = true
+    const { error } = await sb.auth.verifyOtp({ token_hash: hash, type: kind as 'email' | 'signup' | 'recovery' | 'email_change' })
+    checking.value = false
+    await router.replace({ query: kind === 'recovery' ? {} : { tab: 'overview' } })
+    if (error) problem.value = /expired|invalid/i.test(error.message) ? 'That link has expired or was already used. Sign in, or ask for a new link below.' : error.message
+    else if (kind === 'recovery') recovering.value = true
+    else flash('Your email is confirmed. Welcome to Plero.')
+    return
+  }
   if (/type=signup|type=email/.test(location.hash) || route.query.confirmed) flash('Your email is confirmed. Welcome to Plero.')
 })
 
@@ -232,7 +246,7 @@ async function leave() {
 <template>
   <div class="acc">
     <!-- Loading -->
-    <div v-if="!ready" class="acc__wait"><span class="spin" aria-label="Loading" /></div>
+    <div v-if="!ready || checking" class="acc__wait"><span class="spin" aria-label="Loading" /></div>
 
     <!-- Not set up -->
     <section v-else-if="!sb" class="container acc__center">

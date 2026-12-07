@@ -281,11 +281,32 @@ function runBot() {
 
 /* ---------- Start ---------- */
 
+// Weltrade's indices have no public prices, so these work from what the trader types.
+function showWeltrade() {
+  const vol = Number($('w-vol').value);
+  const last = Number($('w-price').value);
+  const minutes = Number($('w-minutes').value);
+  if (last > 0) {
+    const move = usualMove(last, vol, minutes);
+    const p = (n) => n.toLocaleString('en-US', { maximumFractionDigits: last < 100 ? 4 : 2 });
+    $('w-move').replaceChildren(h('strong', {}, `± ${p(move)}`),
+      h('p', {}, `is the usual move of FX Vol. ${vol} in that time, or ${((100 * move) / last).toFixed(2)}%. From ${p(last)}, it ends between ${p(last - move)} and ${p(last + move)} about 68 times in 100.`),
+      h('p', { class: 'hint' }, 'Type the price from your MT5. A stop loss closer than the usual move is likely to be hit by chance alone.'));
+  } else $('w-move').replaceChildren(h('p', { class: 'hint' }, 'Type the price now from your MT5.'));
+  const n = Math.max(1, Number($('w-ticks').value) || 1);
+  const [often, middle, rare] = [400, 800, 1200].map((avg) => 100 * spikeChance(avg, n));
+  $('w-jump').replaceChildren(h('strong', {}, `${middle.toFixed(0)}%`),
+    h('p', {}, `chance of at least one jump in the next ${n.toLocaleString('en-US')} ticks, if a jump comes every 800 ticks on average. Between ${rare.toFixed(0)}% (every 1,200) and ${often.toFixed(0)}% (every 400).`),
+    h('p', { class: 'hint' }, 'The chance is the same on every tick. A long wait without a jump does not make one more likely.'));
+}
+
 function tab(which) {
   keep('fundamentals', which);
   for (const b of $('f-tabs').children) b.setAttribute('aria-pressed', String(b.value === which));
   $('f-forex').hidden = which !== 'forex';
   $('f-synthetic').hidden = which !== 'synthetic';
+  $('f-weltrade').hidden = which !== 'weltrade';
+  if (which === 'weltrade') showWeltrade();
   refresh();
 }
 
@@ -325,7 +346,8 @@ export function setupFundamentals() {
   runBot();
   $('p-go').addEventListener('click', lookForPattern);
   for (const id of ['s-vol', 's-minutes']) $(id).addEventListener('change', loadMove);
+  for (const id of ['w-vol', 'w-price', 'w-minutes', 'w-ticks']) $(id).addEventListener('input', showWeltrade);
   setInterval(refresh, 60_000);
   root.ownerDocument.addEventListener('visibilitychange', refresh);
-  tab(remember('fundamentals', 'forex') === 'synthetic' ? 'synthetic' : 'forex');
+  tab(['synthetic', 'weltrade'].includes(remember('fundamentals', 'forex')) ? remember('fundamentals', 'forex') : 'forex');
 }
