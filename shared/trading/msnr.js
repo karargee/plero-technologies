@@ -230,5 +230,5 @@ export function planNow(r) {
   const stop = level - sign * 0.5 * r.h4Range;
   const goal = r.target && (r.target.price - level) * sign > 0 ? r.target.price : null;
   const rr = goal ? ((goal - level) * sign) / ((level - stop) * sign) : 0;
-  return { state: 'wait', side: buy ? 'buy' : 'sell', level, entry: level, stop, target: goal, rr, estimate: true };
+  return { state: 'wait', side: buy ? 'buy' : 'sell', level, entry: level, stop, target: goal, rr, estimate: true, tooClose: rr < 1.5 };
 }

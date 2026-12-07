@@ -55,7 +55,7 @@ function planPanel(a) {
   return h('section', { class: 'panel wide' }, h('h2', {}, 'What to do now'),
     h('div', { class: 'snr-plan' }, tradeCard(view),
       h('div', { class: 'snr-steps' },
-        h('p', { class: 'short' }, h('b', {}, 'In short: '), p.state === 'skip' ? `Skip it. The next fresh level is only ${p.rr.toFixed(1)} times the risk away, and the routine needs at least 1.5.` : p.state === 'wait' ? `Do not ${p.side} yet. Wait for price to reach ${price(p.level, d)}.` : `Price has touched the level. Wait for the 30 minute confirmation before you ${p.side}.`),
+        h('p', { class: 'short' }, h('b', {}, 'In short: '), p.state === 'skip' ? `Skip it. The next fresh level is only ${p.rr.toFixed(1)} times the risk away, and the routine needs at least 1.5.` : p.state === 'wait' ? `Do not ${p.side} yet. Wait for price to reach ${price(p.level, d)}.${p.tooClose ? ` As things stand the next fresh level is only ${p.rr.toFixed(1)} times the risk away, so the routine would probably skip it. That can change after the touch.` : ''}` : `Price has touched the level. Wait for the 30 minute confirmation before you ${p.side}.`),
         h('ol', { class: 'steps' }, steps.map(([t, done]) => h('li', { class: done ? 'done' : '' }, t))),
         h('dl', { class: 'orders' },
           h('div', {}, h('dt', {}, p.state === 'wait' ? 'Level to wait for' : 'Enter past'), h('dd', { class: 'num' }, price(p.state === 'wait' ? p.level : (p.trigger ?? p.entry), d))),
