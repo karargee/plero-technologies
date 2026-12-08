@@ -49,12 +49,13 @@ function planPanel(a) {
   }
   const buy = p.side === 'buy';
   const past = buy ? 'above' : 'below';
+  // Only the steps for the state we are in are written, since each state carries different prices.
   const steps = {
-    wait: [[`Price ${buy ? 'falls' : 'rises'} to the fresh 4 hour level at ${price(p.level, d)}`, false], [`A 4 hour candle touches it and closes back ${past} it, not through it`, false], [`Then a 15 minute candle closes ${past} its nearest level. Enter at that close`, false]],
-    touched: [[`A 4 hour candle touched ${price(p.level, d)} and closed back ${past} it`, true], [`A 15 minute candle closes ${past} ${p.trigger ? price(p.trigger, d) : 'its nearest level'}, before ${clock(p.until)}`, false], [`Enter at that close. Stop ${buy ? 'below' : 'above'} ${price(p.stop, d)}`, false]],
-    skip: [[`A 4 hour candle touched ${price(p.level, d)} and closed back ${past} it`, true], ['The next fresh level is too close for a target', false], ['Skip it and wait for the next one', false]],
-    confirmed: [['A 4 hour candle touched a fresh level and held', true], [`A 15 minute candle closed ${past} its level at ${clock(p.confirmedAt)}`, true], [`${cap(p.side)} near ${price(p.entry, d)}, stop ${price(p.stop, d)}, target ${price(p.target, d)}`, false]],
-  }[p.state];
+    wait: () => [[`Price ${buy ? 'falls' : 'rises'} to the fresh 4 hour level at ${price(p.level, d)}`, false], [`A 4 hour candle touches it and closes back ${past} it, not through it`, false], [`Then a 15 minute candle closes ${past} its nearest level. Enter at that close`, false]],
+    touched: () => [[`A 4 hour candle touched ${price(p.level, d)} and closed back ${past} it`, true], [`A 15 minute candle closes ${past} ${p.trigger ? price(p.trigger, d) : 'its nearest level'}, before ${clock(p.until)}`, false], [`Enter at that close. Stop ${buy ? 'below' : 'above'} ${price(p.stop, d)}`, false]],
+    skip: () => [[`A 4 hour candle touched ${price(p.level, d)} and closed back ${past} it`, true], ['The next fresh level is too close for a target', false], ['Skip it and wait for the next one', false]],
+    confirmed: () => [['A 4 hour candle touched a fresh level and held', true], [`A 15 minute candle closed ${past} its level at ${clock(p.confirmedAt)}`, true], [`${cap(p.side)} near ${price(p.entry, d)}, stop ${price(p.stop, d)}, target ${price(p.target, d)}`, false]],
+  }[p.state]();
   const words = { wait: 'WAIT FOR PRICE', touched: 'WAIT FOR THE 15 MINUTE CLOSE', skip: 'TARGET TOO CLOSE', confirmed: 'CONFIRMED ON 15 MINUTES' }[p.state];
   const levels = (extra) => [...(p.target ? [['Target, next fresh level', p.target, 'up']] : []), ...extra, ['Price now', a.last, 'now'], [p.estimate ? 'Stop loss (estimate)' : 'Stop loss', p.stop, 'down']];
   const setup = {
@@ -80,11 +81,11 @@ function planPanel(a) {
     foot: p.state === 'confirmed' ? `Confirmed at ${clock(p.confirmedAt)}` : p.state === 'touched' ? `Waiting for a close ${past} ${price(p.trigger ?? p.entry, d)}` : 'The 15 minute check starts after the 4 hour touch',
   };
   const short = {
-    skip: `Skip it. The next fresh level is only ${p.rr?.toFixed(1)} times the risk away, and the routine needs at least 1.5.`,
-    wait: `Do not ${p.side} yet. Wait for price to reach ${price(p.level, d)}.${p.tooClose ? ` As things stand the next fresh level is only ${p.rr.toFixed(1)} times the risk away, so the routine would probably skip it. That can change after the touch.` : ''}`,
-    touched: `Price has touched the 4 hour level. Now watch the 15 minute chart: ${p.side} only when a 15 minute candle closes ${past} ${price(p.trigger ?? p.entry, d)}.`,
-    confirmed: `The 15 minute confirmation is in. The routine ${buy ? 'buys' : 'sells'} near ${price(p.entry, d)}. If price is already far from it, skip it rather than chase.`,
-  }[p.state];
+    skip: () => `Skip it. The next fresh level is only ${p.rr?.toFixed(1)} times the risk away, and the routine needs at least 1.5.`,
+    wait: () => `Do not ${p.side} yet. Wait for price to reach ${price(p.level, d)}.${p.tooClose ? ` As things stand the next fresh level is only ${p.rr.toFixed(1)} times the risk away, so the routine would probably skip it. That can change after the touch.` : ''}`,
+    touched: () => `Price has touched the 4 hour level. Now watch the 15 minute chart: ${p.side} only when a 15 minute candle closes ${past} ${price(p.trigger ?? p.entry, d)}.`,
+    confirmed: () => `The 15 minute confirmation is in. The routine ${buy ? 'buys' : 'sells'} near ${price(p.entry, d)}. If price is already far from it, skip it rather than chase.`,
+  }[p.state]();
   return h('section', { class: 'panel wide' }, h('h2', {}, 'What to do now'),
     h('p', { class: `short ${p.state === 'confirmed' ? 'go' : ''}` }, h('b', {}, 'In short: '), short),
     h('div', { class: 'snr-pics' }, tradeCard(setup), confirm && tradeCard(confirm)),

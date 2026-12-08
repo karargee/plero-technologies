@@ -465,6 +465,7 @@ export async function strictSearch(stale) {
     const list = $('scan-market');
     if (![...list.options].some((o) => o.value === id)) list.append(h('option', { value: id }, name));
     list.value = id;
+    list.dispatchEvent(new Event('change'));
     setStrict(true);
     $('scan').requestSubmit();
   };

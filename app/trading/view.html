@@ -16,12 +16,17 @@
         </div>
       </form>
       <form id="scan" class="finder">
-        <label for="scan-find">Search for a market</label>
-        <div class="finder__row">
-          <input type="search" id="scan-find" autocomplete="off" placeholder="Gold, EUR/USD, Volatility 75, Boom 1000, BTC…" aria-describedby="scan-count">
-          <button class="btn main" id="scan-go">Show me the trades</button>
+        <div class="finder__head">
+          <label for="scan-find">Which market do you want to check?</label>
+          <span class="hint">Tap a market and Plero checks it straight away.</span>
         </div>
-        <select id="scan-market" aria-label="Market"><option value="deriv:frxXAUUSD">Gold/USD</option><option value="deriv:frxEURUSD">EUR/USD</option><option value="deriv:frxGBPUSD">GBP/USD</option><option value="deriv:frxUSDJPY">USD/JPY</option><option value="deriv:R_75">Volatility 75 Index</option><option value="deriv:cryBTCUSD">BTC/USD</option></select>
+        <div class="finder__row">
+          <input type="search" id="scan-find" autocomplete="off" enterkeyhint="search" placeholder="Search: gold, EUR/USD, Volatility 75, Boom 1000, BTC…" aria-describedby="scan-count">
+          <button class="btn main" id="scan-go">Check it</button>
+        </div>
+        <div class="mkt-tabs" id="scan-tabs" role="tablist" aria-label="Kinds of market"></div>
+        <div class="mkt-grid" id="scan-grid" role="list"></div>
+        <select id="scan-market" aria-label="Market" hidden><option value="deriv:frxXAUUSD">Gold/USD</option><option value="deriv:frxEURUSD">EUR/USD</option><option value="deriv:frxGBPUSD">GBP/USD</option><option value="deriv:frxUSDJPY">USD/JPY</option><option value="deriv:R_75">Volatility 75 Index</option><option value="deriv:cryBTCUSD">BTC/USD</option></select>
         <p class="hint" id="scan-count" role="status"></p>
       </form>
       <div class="pickone strict-row">

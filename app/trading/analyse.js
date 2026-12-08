@@ -178,19 +178,84 @@ async function search() {
   await strictSearch(() => mine !== turn);
 }
 
-// The short list is there at once. The full one replaces it when it arrives.
+// The market buttons. The hidden list behind them keeps the chosen market, as before.
+const popular = ['deriv:frxXAUUSD', 'deriv:frxEURUSD', 'deriv:frxGBPUSD', 'deriv:frxUSDJPY', 'deriv:frxGBPJPY', 'deriv:R_75', 'deriv:R_100', 'deriv:1HZ75V', 'deriv:BOOM1000', 'deriv:CRASH1000', 'deriv:BOOM500', 'deriv:CRASH500', 'deriv:cryBTCUSD', 'deriv:cryETHUSD', 'deriv:frxXAGUSD', 'deriv:OTC_NDX'];
+const shortNames = {
+  'Forex major pairs': 'Forex', 'Forex minor pairs': 'More forex', 'Gold and metals': 'Gold & metals', 'Deriv Volatility indices': 'Volatility',
+  'Deriv Boom and Crash': 'Boom & Crash', 'Deriv Jump, Step and Range Break': 'Jump & Step', 'Deriv other synthetics': 'Other synthetics',
+  'Stock indices': 'Indices', 'Crypto, all timeframes': 'Crypto',
+};
+let kinds = [
+  { name: 'Popular', symbols: [['deriv:frxXAUUSD', 'Gold/USD'], ['deriv:frxEURUSD', 'EUR/USD'], ['deriv:frxGBPUSD', 'GBP/USD'], ['deriv:frxUSDJPY', 'USD/JPY'], ['deriv:R_75', 'Volatility 75 Index'], ['deriv:cryBTCUSD', 'BTC/USD']].map(([id, name]) => ({ id, name })) },
+];
+let tab = remember('scan-tab', 'Popular');
+const rank = (s, words) => {
+  const top = popular.indexOf(s.id);
+  return (top >= 0 ? top : 100) + (squash(s.name).startsWith(words) ? 0 : 200);
+};
+const squash = (t) => t.toLowerCase().replace(/[\s/._&-]+/g, '');
+
+function drawMarkets() {
+  const words = squash($('scan-find').value.trim());
+  const chosen = $('scan-market').value;
+  const kind = kinds.find((k) => k.name === tab) ?? kinds[0];
+  $('scan-tabs').replaceChildren(...kinds.map((k) => h('button', {
+    type: 'button', role: 'tab', class: `mkt-tab${k === kind && !words ? ' on' : ''}`, 'aria-selected': String(k === kind && !words),
+    onclick: () => { tab = k.name; keep('scan-tab', tab); $('scan-find').value = ''; drawMarkets(); },
+  }, k.name)));
+  // A search looks through every kind at once, with each market once.
+  const seen = new Set();
+  const shown = words
+    ? kinds.slice(1).flatMap((k) => k.symbols.map((s) => ({ ...s, kind: k.name }))).filter((s) => !seen.has(s.id) && seen.add(s.id) && (squash(s.name).includes(words) || s.id.toLowerCase().includes(words)))
+      // Popular markets first, then names that start with the words typed.
+      .sort((x, y) => rank(x, words) - rank(y, words))
+    : kind.symbols;
+  $('scan-grid').replaceChildren(...shown.map((s) => h('button', {
+    type: 'button', role: 'listitem', class: `mkt${s.id === chosen ? ' on' : ''}`, 'aria-pressed': String(s.id === chosen),
+    onclick: () => pickMarket(s.id, s.name),
+  }, h('b', {}, s.name), words && s.kind ? h('small', {}, s.kind) : null)));
+  $('scan-count').textContent = !words ? '' : shown.length ? `${shown.length} ${shown.length === 1 ? 'market' : 'markets'} found. Tap one to check it.` : 'No market with that name. Try another word, such as gold, volatility or boom.';
+  $('scan-go').disabled = Boolean(words) && !shown.length;
+  if (words && shown.length) $('scan-market').dataset.first = shown[0].id;
+  else delete $('scan-market').dataset.first;
+}
+
+function pickMarket(id, name) {
+  const list = $('scan-market');
+  if (![...list.options].some((o) => o.value === id)) list.append(h('option', { value: id }, name));
+  list.value = id;
+  // Show the tab that holds the market, so its button stays lit.
+  const current = kinds.find((k) => k.name === tab);
+  if (!current?.symbols.some((x) => x.id === id)) {
+    tab = kinds.find((k) => k.symbols.some((x) => x.id === id))?.name ?? tab;
+    keep('scan-tab', tab);
+  }
+  $('scan-find').value = '';
+  drawMarkets();
+  $('scan').requestSubmit();
+  // On a phone the answer is below the buttons, so take the reader to it.
+  if (innerWidth < 800) $('result').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+// A short list is there at once. The full one replaces it when it arrives.
 async function fillMarkets() {
+  const list = $('scan-market');
+  list.value = remember('scan', 'deriv:frxXAUUSD');
+  drawMarkets();
   try {
     const { groups } = await call('/api/trading/markets');
-    const list = $('scan-market');
-    const was = remember('scan', 'deriv:frxXAUUSD');
-    const first = ['deriv:frxXAUUSD', 'deriv:frxEURUSD', 'deriv:frxGBPUSD', 'deriv:R_75', 'deriv:BOOM1000', 'deriv:CRASH1000', 'deriv:cryBTCUSD'];
     const all = groups.flatMap((g) => g.symbols);
-    list.replaceChildren(h('optgroup', { label: 'Popular' }, first.map((id) => all.find((s) => s.id === id)).filter(Boolean).map((s) => h('option', { value: s.id }, s.name))),
-      ...groups.filter((g) => g.frames.includes('1h') && g.frames.includes('4h') && g.frames.includes('15m')).map((g) => h('optgroup', { label: g.name }, g.symbols.map((s) => h('option', { value: s.id }, s.name)))));
+    const usable = groups.filter((g) => g.frames.includes('1h') && g.frames.includes('4h') && g.frames.includes('15m'));
+    kinds = [
+      { name: 'Popular', symbols: popular.map((id) => all.find((s) => s.id === id)).filter(Boolean) },
+      ...usable.map((g) => ({ name: shortNames[g.name] ?? g.name, symbols: g.symbols })),
+    ];
+    const was = remember('scan', 'deriv:frxXAUUSD');
+    list.replaceChildren(...usable.flatMap((g) => g.symbols).map((s) => h('option', { value: s.id }, s.name)));
     list.value = was;
     if (!list.value) list.selectedIndex = 0;
   } catch { /* the short list still works */ }
+  drawMarkets();
 }
 
 // The live chart page hands its picture over to be analysed like any screenshot.
@@ -212,25 +277,20 @@ export function setupAnalyse() {
   const here = () => host.isConnected; // these listeners outlive the page
   $('file').addEventListener('change', (e) => { const files = [...e.target.files]; e.target.value = ''; add(files); });
   $('ask-ai').addEventListener('submit', (e) => { e.preventDefault(); run(); });
-  $('scan').addEventListener('submit', (e) => { e.preventDefault(); scan(); });
+  $('scan').addEventListener('submit', (e) => {
+    e.preventDefault();
+    // Enter in the search box checks the first market found.
+    const first = $('scan-market').dataset.first;
+    if (first) { const s = kinds.flatMap((k) => k.symbols).find((x) => x.id === first); pickMarket(first, s?.name ?? first); return; }
+    scan();
+  });
   $('strict').checked = remember('strict', false) === true;
   $('strict').addEventListener('change', (e) => setStrict(e.target.checked));
   $('strict-go').addEventListener('click', search);
   fillMarkets();
-  // The search box picks from the list, so a market can be found by typing part of its name.
-  const find = $('scan-find');
-  const choose = () => {
-    const words = find.value.trim().toLowerCase().replace(/[\s/._-]+/g, '');
-    const list = $('scan-market');
-    const options = [...list.options];
-    const hits = words ? options.filter((o) => o.textContent.toLowerCase().replace(/[\s/._-]+/g, '').includes(words) || o.value.toLowerCase().includes(words)) : options;
-    for (const o of options) o.hidden = words ? !hits.includes(o) : false;
-    if (hits.length) list.value = hits[0].value;
-    $('scan-count').textContent = !words ? '' : hits.length ? `${hits.length} ${hits.length === 1 ? 'market' : 'markets'} found. Showing ${hits[0].textContent}.` : 'No market with that name. Try another word, such as gold or volatility.';
-    $('scan-go').disabled = Boolean(words) && !hits.length;
-  };
-  find.addEventListener('input', choose);
-  $('scan-market').addEventListener('change', () => { find.value = ''; choose(); });
+  // Typing filters the market buttons across every kind.
+  $('scan-find').addEventListener('input', drawMarkets);
+  $('scan-market').addEventListener('change', drawMarkets);
   void here;
   showShots();
 }
