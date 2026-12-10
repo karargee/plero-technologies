@@ -920,3 +920,36 @@ test('the MSNR routine marks levels by its rules, and its trades look only backw
   assert.deepEqual(early.slice(0, before.length).map((x) => [x.time, x.entry]), before.map((x) => [x.time, x.entry]));
   assert.deepEqual(planNow({ story: { way: 'none' } }), { state: 'no story' });
 });
+
+test('the strict 15 minute entry waits for price, then for a close past the last 3 highs, and looks only backwards', async () => {
+  const { entry15, ENTRY15 } = await import('../shared/trading/entry15.js');
+  const M = 900_000;
+  const bar = (k, open, close, high = Math.max(open, close) + 0.05, low = Math.min(open, close) - 0.05) => ({ time: k * M, open, close, high, low });
+  // 40 quiet candles around 101, then a dip to the level at 100, then a strong close up.
+  const c = Array.from({ length: 40 }, (_, k) => bar(k, 101 + (k % 2 ? 0.1 : -0.1), 101 + (k % 2 ? -0.1 : 0.1)));
+  const t = { side: 'buy', ready: false, near: 100, cancel: 99.5, entry: 100 };
+  const forming = (list) => [...list, bar(list.length, list.at(-1).close, list.at(-1).close)];
+  assert.equal(entry15(t, forming(c)).state, 'wait');
+  c.push(bar(40, 101, 100.2, 101.05, 99.95), bar(41, 100.2, 100.1), bar(42, 100.1, 100.15));
+  const watching = entry15(t, forming(c));
+  assert.equal(watching.state, 'watching');
+  assert.ok(Math.abs(watching.trigger - 101.05) < 1e-9);
+  c.push(bar(43, 100.15, 101.3));
+  const e = entry15(t, forming(c));
+  assert.equal(e.state, 'confirmed');
+  assert.equal(e.entry, 101.3);
+  assert.ok(e.stop < 99.95 && Math.abs(e.target - (e.entry + ENTRY15.target * (e.entry - e.stop))) < 1e-9);
+  // Later candles decide the result, and never change the entry.
+  c.push(bar(44, 101.3, e.target + 0.1));
+  const later = entry15(t, forming(c));
+  assert.deepEqual([later.state, later.entry], ['won', 101.3]);
+  // A close through the level cancels it. A spread over a tenth of the stop skips it.
+  const d = c.slice(0, 43);
+  d.push(bar(43, 100.15, 99.3));
+  assert.equal(entry15(t, forming(d)).state, 'cancelled');
+  assert.equal(entry15(t, forming(c.slice(0, 44)), { spread: 1 }).state, 'costly');
+  // A sell is the mirror image.
+  const flipC = c.slice(0, 44).map((x) => ({ time: x.time, open: -x.open, close: -x.close, high: -x.low, low: -x.high }));
+  const s = entry15({ side: 'sell', ready: false, near: -100, cancel: -99.5, entry: -100 }, forming(flipC));
+  assert.deepEqual([s.state, s.entry], ['confirmed', -101.3]);
+});

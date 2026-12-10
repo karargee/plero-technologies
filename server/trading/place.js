@@ -5,6 +5,7 @@ import { bestTimeframe, findSwings, lastBreak, readAction } from '../../shared/t
 import history from '../../shared/trading/history.js';
 import { pastOf } from '../../shared/trading/winrate.js';
 import { strictChecks, strictState } from '../../shared/trading/strict.js';
+import { entry15 } from '../../shared/trading/entry15.js';
 import { toolTable } from '../../shared/trading/tools.js';
 import { snrMap } from '../../shared/trading/snr.js';
 import { grader } from '../../shared/trading/grade.js';
@@ -53,6 +54,7 @@ const spreads = {
   'Volatility 75 Index': 12, 'Volatility 100 Index': 0.3,
 };
 
+const spanOf = { '1h': 3_600_000, '4h': 14_400_000 };
 const larger = { '1m': '15m', '5m': '1h', '15m': '4h', '30m': '4h', '1h': '4h', '4h': '1D' };
 const SHOWN = 52;
 
@@ -196,6 +198,15 @@ export async function place(analysis, { market, images, news, today: facts = {},
       }
       const about = { synthetic: Boolean(data.synthetic), closed: Boolean(data.closed), better: action?.better, against: action?.against, news: news ? newsFor(news, currenciesIn(data.symbol), 4) : null };
       trades = trades.map((t) => ({ ...t, strict: strictChecks(t, about) }));
+      // Strict trades on the 1h and 4h charts are entered on a 15 minute confirmation.
+      const low = looked.byFrame['15m'];
+      trades = trades.map((t) => {
+        if (strictState(t) === 'no' || !spanOf[t.frame] || !low) return t;
+        const since = looked.byFrame[t.frame].at(-2).time;
+        const e = entry15(t, low, { spread: spreads[data.symbol] ?? 0, since, after: since + spanOf[t.frame] });
+        return e ? { ...t, entry15: e } : t;
+      });
+      if (low && trades.some((t) => t.entry15) && !charts['15m']) charts['15m'] = chartFor(found.id, '15m', low, data);
       const own = analysis.position;
       // A misread number must not be judged as if it were a real trade.
       if (own?.shown && own.entry > 0 && Math.abs(own.entry - last) < range * 40 && [own.stop, own.target].every((x) => !x || Math.abs(x - last) < range * 80)) {

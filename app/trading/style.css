@@ -588,6 +588,23 @@ dialog::backdrop { background: rgb(5 7 10 / .6); }
 .mkt.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, var(--panel)); box-shadow: inset 0 0 0 1px var(--accent); }
 .finder .hint { margin: 0; }
 
+/* The 15 minute entry in strict mode */
+.entry15 { display: grid; gap: 12px; padding: 16px; margin: 4px 0 14px; border-radius: 16px; border: 1px solid var(--line); background: color-mix(in srgb, var(--accent) 6%, var(--panel)); }
+.entry15.go { border-color: var(--up-text); background: color-mix(in srgb, var(--up-text) 9%, var(--panel)); }
+.entry15 h4 { margin: 0; }
+.entry15 .badge.go { background: var(--up-text); color: var(--panel); }
+.entry15 .short { margin: 0; }
+.entry15 .steps { margin: 0; }
+.entry15 .steps li { padding: 11px 14px 11px 52px; }
+.entry15 .steps li.done { color: var(--up-text); }
+.side-card .entry15 .steps li::before { content: counter(s); left: 12px; top: 10px; color: #fff; }
+.side-card .entry15 .steps li.done::before { content: "✓"; background: var(--up-text); }
+.entry15-past { display: grid; gap: 8px; }
+.entry15-past .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
+.entry15-past .tiles > div { display: grid; gap: 2px; padding: 10px 12px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); }
+.entry15-past .tiles small { color: var(--soft); font-size: 12px; }
+.entry15-past .tiles b { font: 700 20px/1.2 Sora, Inter, sans-serif; }
+
 /* Journal */
 .jhero { position: relative; overflow: hidden; display: grid; gap: 18px; padding: 26px 28px; border-radius: 22px; color: #fff;
   background: radial-gradient(120% 140% at 100% 0%, #5b5fd6 0%, transparent 55%), radial-gradient(90% 120% at 0% 100%, rgb(47 199 155 / .35) 0%, transparent 60%), linear-gradient(150deg, #0c0c24, #1b1a4a 55%, #2b2a78);

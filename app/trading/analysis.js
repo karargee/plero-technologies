@@ -8,6 +8,7 @@ import { strictExtras, strictMarkets, strictPast, strictState } from '../../shar
 import { toolList } from '../../shared/trading/tools.js';
 import { explainTrade, moneyFor } from '../../shared/trading/explain.js';
 import { breakEven } from '../../shared/trading/winrate.js';
+import { ENTRY15, ENTRY15_PAST } from '../../shared/trading/entry15.js';
 
 const box = (...kids) => $('result').replaceChildren(h('div', { class: `result ${strictOn() ? 'strict' : ''}`, id: 'verdict' }, kids));
 const strictOn = () => remember('strict', false) === true;
@@ -403,13 +404,88 @@ const strictRecord = () => h('div', { class: 'strict-past' },
   pastPanel({ ...strictPast, need: breakEven({ cost: 0.056 }) }, 'How strict trades did in past years'),
   h('p', { class: 'hint' }, `Counted on gold and 11 currency pairs. All ${strictPast.all.n.toLocaleString('en-US')} trades the rules found won ${pct(strictPast.all.won)}, with an average result of ${per(strictPast.all.average)}, so strict trades lost about half as much. They won ${pct(strictPast.before.won)} up to ${strictPast.before.to} and ${pct(strictPast.since.won)} from ${strictPast.since.from}, which is about break-even. The news check is extra and was not part of this test. A strict trade can still lose, so risk about 1%.`));
 
+// The 15 minute entry: what to wait for on the 15 minute chart, or the trade once it is confirmed.
+const clock = (t) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+const entryWords = {
+  wait: 'Wait for price', watching: 'Watch the 15 minute chart', confirmed: 'Confirmed on 15 minutes', costly: 'Skip: the spread is too big',
+  cancelled: 'Cancelled', expired: 'No confirmation in time', won: 'Already reached its target', lost: 'Already hit its stop',
+};
+export const entryLine = (t, d) => {
+  const e = t.entry15;
+  if (!e) return '';
+  const past = t.side === 'buy' ? 'above' : 'below';
+  // Only the line for the state we are in is written, since each state has different prices.
+  return {
+    wait: () => `Wait for price to reach ${price(e.level, d)}, then for a 15 minute close ${past} the last 3 ${t.side === 'buy' ? 'highs' : 'lows'}.`,
+    watching: () => `Price is at the level. ${cap(t.side)} only when a 15 minute candle closes ${past} ${price(e.trigger, d)}, before ${clock(e.until)}.`,
+    confirmed: () => e.chase ? `Confirmed at ${clock(e.at)}, but price has already run more than halfway to the target. Do not chase it.` : `Confirmed at ${clock(e.at)}. ${cap(t.side)} near ${price(e.entry, d)}, stop ${price(e.stop, d)}. At TP1 ${price(e.tp1, d)} move the stop to the entry. TP2 ${price(e.target, d)}.`,
+    costly: () => 'The 15 minute stop would be so small that the spread eats too much of it. Skip it.',
+    cancelled: () => `Price closed through the level at ${clock(e.at)}. The idea is over.`,
+    expired: () => `No 15 minute confirmation came within ${ENTRY15.window / 4} hours of price reaching the level. Let it go.`,
+    won: () => `It confirmed at ${clock(e.at)} and has already reached its target. Too late now.`,
+    lost: () => `It confirmed at ${clock(e.at)} and has already hit its stop.`,
+  }[e.state]();
+};
+
+function entryPanel(t, a) {
+  const e = t.entry15;
+  const chart = a.charts['15m'];
+  if (!e || !chart) return null;
+  const d = digitsFor(a.charts[t.frame]);
+  const buy = t.side === 'buy';
+  const past = buy ? 'above' : 'below';
+  const go = e.state === 'confirmed' && !e.chase;
+  const steps = [
+    [`Price reaches the ${t.frame} level at ${price(t.near, d)}`, e.state !== 'wait'],
+    [`A 15 minute candle closes ${past} the ${buy ? 'highs' : 'lows'} of the 3 before it, within ${ENTRY15.window / 4} hours`, ['confirmed', 'won', 'lost', 'costly'].includes(e.state)],
+    [`Enter at that close. Stop past the ${buy ? 'lowest' : 'highest'} point since the touch`, e.state === 'confirmed'],
+    [`At TP1, ${ENTRY15.first} times the risk, move the stop to the entry. TP2 is ${ENTRY15.target} times the risk`, false],
+  ];
+  const picture = {
+    made: Date.now(), market: chart.symbol, sub: '15 minute chart: the entry', digits: digitsFor(chart), tone: go ? t.side : 'wait',
+    label: go ? `${t.side.toUpperCase()} NOW` : entryWords[e.state].toUpperCase(), bars: chart.candles.map((c) => [c.open, c.high, c.low, c.close]),
+    zones: e.entry ? [[e.entry, e.target, 1], [e.entry, e.stop, 0]] : [],
+    path: e.entry ? [e.entry, e.target] : undefined,
+    levels: [
+      ...(e.target ? [['TP2', e.target, 'up'], ['TP1, stop to entry', e.tp1, 'up']] : []),
+      ...(e.entry ? [['Entry', e.entry, 'entry']] : []),
+      ...(e.state === 'watching' ? [[`Close ${past} this`, e.trigger, 'up']] : []),
+      ...(e.entry ? [] : [[`${t.frame} level`, t.near, 'entry']]),
+      ['Price now', chart.last, 'now'],
+      ...(e.stop ? [[e.entry ? 'Stop loss' : 'Stop, about', e.stop, 'down']] : []),
+    ],
+    foot: go ? `Confirmed at ${clock(e.at)}. TP1 ${ENTRY15.first}×, TP2 ${ENTRY15.target}× the risk` : entryWords[e.state],
+  };
+  const row = (name, p, cls) => p !== undefined && h('div', { class: cls }, h('dt', {}, name), h('dd', { class: 'num' }, price(p, d)));
+  return h('section', { class: `entry15 ${go ? 'go' : ''}`, 'data-state': e.state },
+    h('div', { class: 'split' }, h('h4', {}, '15 minute entry'), h('span', { class: `badge ${go ? 'go' : ''}` }, entryWords[e.state])),
+    h('p', { class: 'short' }, h('b', {}, 'Now: '), entryLine(t, d)),
+    tradeCard(picture),
+    h('ol', { class: 'steps' }, steps.map(([text, done]) => h('li', { class: done ? 'done' : '' }, text))),
+    e.entry && h('dl', { class: 'orders' }, row('Entry', e.entry, ''), row('Stop loss', e.stop, 'loss'), row('TP1: move stop to entry', e.tp1, 'gain'), row('TP2', e.target, 'gain')),
+    /gold/i.test(a.today.symbol) && h('p', { class: 'late' }, `Careful on gold: in the test it reached TP1 only ${ENTRY15_PAST.groups.gold[1]}% of the time and lost overall. Gold's 15 minute swings are wild, so the small stop was hit too often.`),
+    entryRecord());
+}
+
+const entryRecord = () => {
+  const p = ENTRY15_PAST;
+  return h('div', { class: 'entry15-past' },
+    h('div', { class: 'tiles' },
+      h('div', {}, h('small', {}, 'Reached TP1'), h('b', { class: 'up' }, `${p.first}%`)),
+      h('div', {}, h('small', {}, 'Reached TP2'), h('b', {}, `${p.second}%`)),
+      h('div', {}, h('small', {}, 'Average per trade'), h('b', {}, `${p.average >= 0 ? '+' : ''}${p.average}×`)),
+      h('div', {}, h('small', {}, 'Entering at once'), h('b', {}, `${p.today}% won`))),
+    h('p', { class: 'hint' }, `Tested on ${p.n} strict trades over ${p.markets} markets, ${p.from} to ${p.to}, with the spread paid. The 15 minute entry wins more often than entering at once (${p.first}% reach TP1, against ${p.today}% that reached 2× before), because its targets are nearer. But a nearer target pays less, so on average it was close to break-even: ${p.average >= 0 ? '+' : ''}${p.average} for every 1 risked, give or take ${p.margin}, and ahead in only ${p.monthsAhead} of ${p.months} months. Forex pairs and Volatility indices did best, gold worst. No method is sure: risk about 1% a trade.`));
+};
+
 function strictCard(t, a) {
   const view = sideView(t, a, { strict: true });
   const extras = strictExtras(t, { ...a, better: a.action.better });
   const state = strictState(t);
   return h('article', { class: `side-card ${t.side} ${state === 'pass' ? 'best' : ''}` },
-    h('header', {}, h('h3', {}, cap(t.side)), h('span', { class: 'badge' }, state === 'pass' ? 'Passes every check' : 'Passes, but not yet')),
+    h('header', {}, h('h3', {}, cap(t.side)), h('span', { class: 'badge' }, t.entry15?.state === 'confirmed' && !t.entry15.chase ? 'Confirmed on 15 minutes' : state === 'pass' ? 'Passes every check' : 'Passes, but not yet')),
     state === 'later' && h('p', { class: 'late' }, `${missing(t)}. Wait until that has passed, then check this market again.`),
+    entryPanel(t, a),
     show(view),
     h('h4', {}, 'Strict checks'), checkList(t.strict),
     h('details', {}, h('summary', {}, `More factors: ${extras.filter((c) => c.ok).length} of ${extras.length} agree`), checkList(extras), h('p', { class: 'hint' }, 'These are for you to weigh. They do not decide, because in past years they did not add wins.')),
@@ -490,7 +566,7 @@ export async function strictSearch(stale) {
         const pass = strictOf(a, 'pass');
         const later = strictOf(a, 'later');
         const near = closest(a);
-        const say = (t) => `${cap(t.side)}, ${t.name.toLowerCase()}, ${t.frame} chart, grade ${t.grade}. ${t.ready ? 'The signal is there now' : `Wait for ${price(t.near, digitsFor(a.charts[t.frame]))}`}.`;
+        const say = (t) => `${cap(t.side)}, ${t.name.toLowerCase()}, ${t.frame} chart, grade ${t.grade}. ${t.entry15 ? entryLine(t, digitsFor(a.charts[t.frame])) : t.ready ? 'The signal is there now.' : `Wait for ${price(t.near, digitsFor(a.charts[t.frame]))}.`}`;
         state = pass.length ? 'pass' : later.length ? 'later' : 'no';
         text = pass.length ? pass.map(say).join(' ') : later.length ? `${say(later[0])} ${missing(later[0])}.` : near ? `${missing(near)}.` : 'No trade near the price.';
         if (a.today.synthetic && state !== 'no') text += ' Random index, so no proven edge.';
