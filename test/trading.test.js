@@ -939,6 +939,13 @@ test('the strict 15 minute entry waits for price, then for a close past the last
   assert.equal(e.state, 'confirmed');
   assert.equal(e.entry, 101.3);
   assert.ok(e.stop < 99.95 && Math.abs(e.target - (e.entry + ENTRY15.target * (e.entry - e.stop))) < 1e-9);
+  assert.ok(e.checks.filter((x) => x.ok).length >= ENTRY15.needs);
+  // The same break with a long upper wick and far from the level is a weak confirmation: skip it.
+  const w = c.slice(0, 43);
+  w.push(bar(43, 100.15, 101.3, 102.6, 100.1));
+  const weak = entry15(t, forming(w));
+  assert.equal(weak.state, 'weak');
+  assert.ok(weak.checks.filter((x) => x.ok).length < ENTRY15.needs);
   // Later candles decide the result, and never change the entry.
   c.push(bar(44, 101.3, e.target + 0.1));
   const later = entry15(t, forming(c));

@@ -408,7 +408,7 @@ const strictRecord = () => h('div', { class: 'strict-past' },
 const clock = (t) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 const entryWords = {
   wait: 'Wait for price', watching: 'Watch the 15 minute chart', confirmed: 'Confirmed on 15 minutes', costly: 'Skip: the spread is too big',
-  cancelled: 'Cancelled', expired: 'No confirmation in time', won: 'Already reached its target', lost: 'Already hit its stop',
+  weak: 'Weak confirmation: skip', cancelled: 'Cancelled', expired: 'No confirmation in time', won: 'Already reached its target', lost: 'Already hit its stop',
 };
 export const entryLine = (t, d) => {
   const e = t.entry15;
@@ -420,6 +420,7 @@ export const entryLine = (t, d) => {
     watching: () => `Price is at the level. ${cap(t.side)} only when a 15 minute candle closes ${past} ${price(e.trigger, d)}, before ${clock(e.until)}.`,
     confirmed: () => e.chase ? `Confirmed at ${clock(e.at)}, but price has already run more than halfway to the target. Do not chase it.` : `Confirmed at ${clock(e.at)}. ${cap(t.side)} near ${price(e.entry, d)}, stop ${price(e.stop, d)}. At TP1 ${price(e.tp1, d)} move the stop to the entry. TP2 ${price(e.target, d)}.`,
     costly: () => 'The 15 minute stop would be so small that the spread eats too much of it. Skip it.',
+    weak: () => `A 15 minute candle closed ${past} the level at ${clock(e.at)}, but it passed fewer than 2 of the 3 quality checks. Skip it: weak confirmations lost in the test.`,
     cancelled: () => `Price closed through the level at ${clock(e.at)}. The idea is over.`,
     expired: () => `No 15 minute confirmation came within ${ENTRY15.window / 4} hours of price reaching the level. Let it go.`,
     won: () => `It confirmed at ${clock(e.at)} and has already reached its target. Too late now.`,
@@ -437,7 +438,8 @@ function entryPanel(t, a) {
   const go = e.state === 'confirmed' && !e.chase;
   const steps = [
     [`Price reaches the ${t.frame} level at ${price(t.near, d)}`, e.state !== 'wait'],
-    [`A 15 minute candle closes ${past} the ${buy ? 'highs' : 'lows'} of the 3 before it, within ${ENTRY15.window / 4} hours`, ['confirmed', 'won', 'lost', 'costly'].includes(e.state)],
+    [`A 15 minute candle closes ${past} the ${buy ? 'highs' : 'lows'} of the 3 before it, within ${ENTRY15.window / 4} hours`, ['confirmed', 'won', 'lost', 'costly', 'weak'].includes(e.state)],
+    [`It passes at least 2 of the 3 quality checks below`, ['confirmed', 'won', 'lost', 'costly'].includes(e.state)],
     [`Enter at that close. Stop past the ${buy ? 'lowest' : 'highest'} point since the touch`, e.state === 'confirmed'],
     [`At TP1, ${ENTRY15.first} times the risk, move the stop to the entry. TP2 is ${ENTRY15.target} times the risk`, false],
   ];
@@ -462,9 +464,22 @@ function entryPanel(t, a) {
     h('p', { class: 'short' }, h('b', {}, 'Now: '), entryLine(t, d)),
     tradeCard(picture),
     h('ol', { class: 'steps' }, steps.map(([text, done]) => h('li', { class: done ? 'done' : '' }, text))),
+    h('h5', {}, 'Quality checks on the confirmation candle'),
+    h('ul', { class: 'checks' }, qualityChecks(t, e).map((c) => h('li', { class: c.ok === undefined ? 'notyet' : c.ok ? 'yes' : 'no' }, h('span', { class: 'sr' }, c.ok === undefined ? 'Not yet: ' : c.ok ? 'Passed: ' : 'Not passed: '), c.text))),
     e.entry && h('dl', { class: 'orders' }, row('Entry', e.entry, ''), row('Stop loss', e.stop, 'loss'), row('TP1: move stop to entry', e.tp1, 'gain'), row('TP2', e.target, 'gain')),
     /gold/i.test(a.today.symbol) && h('p', { class: 'late' }, `Careful on gold: in the test it reached TP1 only ${ENTRY15_PAST.groups.gold[1]}% of the time and lost overall. Gold's 15 minute swings are wild, so the small stop was hit too often.`),
     entryRecord());
+}
+
+// The 3 quality checks, in words. Before the confirmation they are only what to look for.
+function qualityChecks(t, e) {
+  const buy = t.side === 'buy';
+  const ok = (id) => e.checks?.find((c) => c.id === id)?.ok;
+  return [
+    { ok: ok('strong'), text: `A strong close: in the ${buy ? 'top' : 'bottom'} 30% of its candle` },
+    { ok: ok('wick'), text: `A rejection wick ${buy ? 'below' : 'above'} a recent candle, at least half a normal candle long: price was pushed away from the level` },
+    { ok: ok('near'), text: 'The entry is close to the level, within 1.5 normal candles, so the stop stays small' },
+  ];
 }
 
 const entryRecord = () => {
@@ -474,8 +489,8 @@ const entryRecord = () => {
       h('div', {}, h('small', {}, 'Reached TP1'), h('b', { class: 'up' }, `${p.first}%`)),
       h('div', {}, h('small', {}, 'Reached TP2'), h('b', {}, `${p.second}%`)),
       h('div', {}, h('small', {}, 'Average per trade'), h('b', {}, `${p.average >= 0 ? '+' : ''}${p.average}×`)),
-      h('div', {}, h('small', {}, 'Entering at once'), h('b', {}, `${p.today}% won`))),
-    h('p', { class: 'hint' }, `Tested on ${p.n} strict trades over ${p.markets} markets, ${p.from} to ${p.to}, with the spread paid. The 15 minute entry wins more often than entering at once (${p.first}% reach TP1, against ${p.today}% that reached 2× before), because its targets are nearer. But a nearer target pays less, so on average it was close to break-even: ${p.average >= 0 ? '+' : ''}${p.average} for every 1 risked, give or take ${p.margin}, and ahead in only ${p.monthsAhead} of ${p.months} months. Forex pairs and Volatility indices did best, gold worst. No method is sure: risk about 1% a trade.`));
+      h('div', {}, h('small', {}, 'Months ahead'), h('b', {}, `${p.monthsAhead} of ${p.months}`))),
+    h('p', { class: 'hint' }, `Tested on ${p.n} strict trades over ${p.markets} markets, ${p.from} to ${p.to}, with the spread paid. ${p.first}% reached TP1, against ${p.today}% that reached the target when strict trades were entered at once. The average was ${p.average >= 0 ? '+' : ''}${p.average} for every 1 risked, give or take ${p.margin}: a small edge that could still be luck. Without the quality checks it was ${p.without.first}% and +${p.without.average}. Forex pairs did best (${p.groups.forex[1]}% reached TP1), then Volatility indices (${p.groups.synthetics[1]}%). BTC and gold lost. No trade is sure: risk about 1% a trade.`));
 };
 
 function strictCard(t, a) {

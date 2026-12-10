@@ -597,6 +597,9 @@ dialog::backdrop { background: rgb(5 7 10 / .6); }
 .entry15 .steps { margin: 0; }
 .entry15 .steps li { padding: 11px 14px 11px 52px; }
 .entry15 .steps li.done { color: var(--up-text); }
+.entry15 h5 { margin: 4px 0 0; font-size: 15px; }
+.entry15 .checks { margin: 0; }
+.side-card .entry15 .checks li.notyet::before, .entry15 .checks li.notyet::before { content: '○' / ''; color: var(--soft); }
 .side-card .entry15 .steps li::before { content: counter(s); left: 12px; top: 10px; color: #fff; }
 .side-card .entry15 .steps li.done::before { content: "✓"; background: var(--up-text); }
 .entry15-past { display: grid; gap: 8px; }

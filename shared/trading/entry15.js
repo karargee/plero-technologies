@@ -8,6 +8,10 @@ export const ENTRY15 = {
   window: 16, // 15 minute candles to wait after price reaches the place: 4 hours
   room: 0.15, // extra room past the extreme, in normal 15 minute candles
   least: 0.6, // the smallest stop, in normal 15 minute candles, so normal noise does not take it out
+  strong: 0.7, // a strong close: in the top 30% of its candle (the bottom 30%, for a sell)
+  wick: 0.5, // a rejection: a wick at least half a normal candle long, in the 6 candles up to the confirmation
+  near: 1.5, // close to the level: the confirmation closes within 1.5 normal candles of it
+  needs: 2, // how many of those 3 checks must pass
   first: 1, // take profit 1, in times the risk: there the stop moves to the entry
   target: 1.5, // take profit 2, in times the risk
 };
@@ -15,8 +19,9 @@ export const ENTRY15 = {
 // The rule above, played on live-page terms over 13 markets from March to December 2026 (one year of Deriv's 15 minute
 // candles, the first 100 days used to warm up), with the spread paid. 'today' is entering strict trades at once.
 export const ENTRY15_PAST = {
-  n: 809, from: 'March', to: 'December 2026', markets: 13, first: 52, second: 40, average: 0.04, margin: 0.08, monthsAhead: 4, months: 10, today: 34,
-  groups: { forex: [380, 54, 0.12], synthetics: [235, 54, 0.1], btc: [122, 49, -0.04], gold: [72, 35, -0.43] },
+  n: 557, from: 'March', to: 'December 2026', markets: 13, first: 55, second: 43, average: 0.12, margin: 0.1, monthsAhead: 7, months: 10, today: 34,
+  without: { first: 52, average: 0.04 }, // the same entry without the quality checks
+  groups: { forex: [237, 62, 0.28], synthetics: [186, 54, 0.12], btc: [88, 49, -0.06], gold: [46, 39, -0.32] },
 };
 
 const SPAN = 900_000;
@@ -26,7 +31,8 @@ const SPAN = 900_000;
  * since: when the signal candle of t's own chart opened, for a trade whose signal is there now. after: when that
  * candle closed. Only 15 minute candles that close after it can confirm.
  * Returns where things stand: 'wait' (price has not reached the place), 'watching' (wait for a 15 minute close past
- * `trigger`), 'confirmed' (enter now), 'costly', 'cancelled', 'expired', 'won' or 'lost'.
+ * `trigger`), 'confirmed' (enter now), 'weak' (the confirmation candle passed fewer than 2 of the 3 quality checks),
+ * 'costly', 'cancelled', 'expired', 'won' or 'lost'.
  */
 export function entry15(t, low, { spread = 0, since = 0, after = 0 } = {}) {
   const done = low?.slice(0, -1) ?? [];
@@ -61,17 +67,26 @@ export function entry15(t, low, { spread = 0, since = 0, after = 0 } = {}) {
       const target = entry + s * ENTRY15.target * risk;
       const tp1 = entry + s * ENTRY15.first * risk;
       const at = x.time + SPAN;
-      if (spread > risk * 0.1) return { state: 'costly', at, entry, stop, target, tp1, risk };
+      // The quality of the confirmation. Over the test, trades with at least 2 of these did clearly better.
+      const span = x.high - x.low || a;
+      const wickOf = (y) => (s > 0 ? Math.min(y.open, y.close) - y.low : y.high - Math.max(y.open, y.close));
+      const checks = [
+        { id: 'strong', ok: (s > 0 ? x.close - x.low : x.high - x.close) / span >= ENTRY15.strong },
+        { id: 'wick', ok: Math.max(...done.slice(Math.max(0, q - 5), q + 1).map(wickOf)) >= ENTRY15.wick * a },
+        { id: 'near', ok: ((x.close - t.near) * s) / a < ENTRY15.near },
+      ];
+      if (checks.filter((c) => c.ok).length < ENTRY15.needs) return { state: 'weak', at, entry, stop, target, tp1, checks };
+      if (spread > risk * 0.1) return { state: 'costly', at, entry, stop, target, tp1, checks, risk };
       // What has happened since the confirmation.
       for (let z = q + 1; z < low.length; z++) {
         const y = low[z];
-        if ((s > 0 ? y.low <= stop : y.high >= stop)) return { state: 'lost', at, entry, stop, target, tp1 };
-        if ((s > 0 ? y.high >= target : y.low <= target)) return { state: 'won', at, entry, stop, target, tp1 };
+        if ((s > 0 ? y.low <= stop : y.high >= stop)) return { state: 'lost', at, entry, stop, target, tp1, checks };
+        if ((s > 0 ? y.high >= target : y.low <= target)) return { state: 'won', at, entry, stop, target, tp1, checks };
       }
       // Too far from the entry to chase: past half the way to the target.
       const now = low.at(-1).close;
       const chase = (now - entry) * s > 0.5 * (target - entry) * s;
-      return { state: 'confirmed', at, entry, stop, target, tp1, rr: ENTRY15.target, chase };
+      return { state: 'confirmed', at, entry, stop, target, tp1, rr: ENTRY15.target, chase, checks };
     }
     if (q - Math.max(touch, done.findIndex((y) => y.time >= after)) >= ENTRY15.window) return { state: 'expired', at: x.time + SPAN, level: t.near };
   }
