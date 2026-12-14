@@ -118,6 +118,11 @@ export const pagesDefaults = {
     title: 'Malaysian SNR',
     text: 'The published Malaysian SNR routine on live prices: the storyline, fresh A, V and gap levels, and what to do now. One method, on its own.',
   } as Heading,
+  afo: {
+    eyebrow: 'Trading tools',
+    title: 'AirForexOne',
+    text: 'The AirForexOne idea on live prices: trade with the daily and 4 hour trend, wait for a 1 hour breakout, then the pullback to the 0.618 Fibonacci, and enter on a 15 minute confirmation. One method, on its own.',
+  } as Heading,
   journal: {
     eyebrow: 'Trading tools',
     title: 'Trade journal',

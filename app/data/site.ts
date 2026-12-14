@@ -96,6 +96,7 @@ export const tradingNav = [
   { view: 'fundamentals', page: 'fundamentals', label: 'Fundamentals', to: '/trading/fundamentals', hint: 'News, rates and spike tools' },
   { view: 'research', page: 'research', label: 'Research', to: '/trading/research', hint: 'Ask about any method or market' },
   { view: 'snr', page: 'snr', label: 'Malaysian SNR', to: '/trading/snr', hint: 'The SNR routine on its own' },
+  { view: 'afo', page: 'afo', label: 'AirForexOne', to: '/trading/airforexone', hint: 'Trend, breakout and the 0.618 pullback' },
   { view: 'journal', page: 'journal', label: 'Journal', to: '/trading/journal', hint: 'Record your wins and losses' },
   { view: 'risk', page: 'risk', label: 'Risk', to: '/trading/risk', hint: 'How much to risk, and lot size' },
   { view: 'chart', page: 'chart', label: 'Advanced chart', to: '/trading/chart', hint: 'Indicators, readings and 3D' },

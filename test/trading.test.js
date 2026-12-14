@@ -13,6 +13,7 @@ import { candleTable } from '../server/trading/claude.js';
 import pastYears from '../shared/trading/history.js';
 import { breakEven, pastOf, winRate } from '../shared/trading/winrate.js';
 import { grader } from '../shared/trading/grade.js';
+import { trendOf, findSetup, afoRead } from '../shared/trading/afo.js';
 import { background, factorsAt, group } from '../shared/trading/factors.js';
 import { fundamentalView, reportMarkets } from '../shared/trading/view.js';
 import { brief, newsFor, readBis, readCalendar, readFeed, readPositions, readYields } from '../server/trading/fundamentals.js';
@@ -959,4 +960,25 @@ test('the strict 15 minute entry waits for price, then for a close past the last
   const flipC = c.slice(0, 44).map((x) => ({ time: x.time, open: -x.open, close: -x.close, high: -x.low, low: -x.high }));
   const s = entry15({ side: 'sell', ready: false, near: -100, cancel: -99.5, entry: -100 }, forming(flipC));
   assert.deepEqual([s.state, s.entry], ['confirmed', -101.3]);
+});
+
+test('AirForexOne: trend, breakout and the 0.618 pullback', () => {
+  const bars = (path, step) => path.map((p, i) => { const o = i ? path[i - 1] : p; return { time: i * step, open: o, close: p, high: Math.max(o, p) + 0.1, low: Math.min(o, p) - 0.1 }; });
+  const up = Array.from({ length: 80 }, (_, i) => 100 + i);
+  assert.equal(trendOf(bars(up, 864e5)), 1);
+  assert.equal(trendOf(bars(up.map((x) => -x), 864e5)), -1);
+  assert.equal(trendOf(bars(up.slice(0, 30), 864e5)), 0); // too little history
+  const p = [];
+  for (let i = 0; i < 90; i++) p.push(100 + (i % 6 < 3 ? i % 6 : 6 - (i % 6)) * 0.3);
+  p.push(100.5, 101.2, 102.5, 104, 106);
+  const s = findSetup(bars(p, 36e5), 1);
+  assert.deepEqual([s.broke, s.base, s.peak, s.big], [101, 100.2, 106.1, true]);
+  assert.ok(Math.abs(s.levels[0.618] - 102.4538) < 1e-9);
+  // A sell is the mirror image: the Fibonacci runs from the high down to the low.
+  const m = findSetup(bars(p.map((x) => -x), 36e5), -1);
+  assert.deepEqual([m.broke, m.base, m.peak, m.big], [-101, -100.2, -106.1, true]);
+  assert.ok(Math.abs(m.levels[0.618] + 102.4538) < 1e-9 && m.levels[1] > m.levels[0]);
+  // The daily and 4 hour disagree: no trade.
+  const r = afoRead({ '1D': bars(up, 864e5), '4h': bars(up.map((x) => -x), 144e5), '1h': bars(p, 36e5), '15m': bars(p, 9e5) });
+  assert.equal(r.state, 'no trend');
 });

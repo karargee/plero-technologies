@@ -13,6 +13,7 @@ import { openWinRates } from './winrates.js';
 import { showPictures } from './analysis.js';
 import { setupRisk } from './risk.js';
 import { openSnr, setupSnr } from './snr.js';
+import { openAfo, setupAfo } from './afo.js';
 import { analyseReady, analyseShot, setupAnalyse } from './analyse.js';
 
 const starters = ['deriv:frxEURUSD', 'deriv:frxGBPUSD', 'deriv:frxUSDJPY', 'deriv:frxXAUUSD', 'deriv:R_75', 'deriv:BOOM1000', 'deriv:OTC_NDX', 'deriv:cryBTCUSD'];
@@ -43,6 +44,7 @@ export function showPage(page) {
   openWinRates();
   followTrades();
   openSnr();
+  openAfo();
 }
 // Links between the tools change page without reloading.
 root.addEventListener('click', (e) => {
@@ -319,6 +321,7 @@ setupResearch();
 setupJournal();
 setupRisk();
 setupSnr();
+setupAfo();
 setupFundamentals();
 showPictures();
 setupAnalyse();

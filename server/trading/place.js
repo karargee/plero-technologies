@@ -54,6 +54,9 @@ const spreads = {
   'Volatility 75 Index': 12, 'Volatility 100 Index': 0.3,
 };
 
+/** The normal spread of a market, by its name, or 0 when it is not known. */
+export const spreadOf = (name) => spreads[name] ?? 0;
+
 const spanOf = { '1h': 3_600_000, '4h': 14_400_000 };
 const larger = { '1m': '15m', '5m': '1h', '15m': '4h', '30m': '4h', '1h': '4h', '4h': '1D' };
 const SHOWN = 52;

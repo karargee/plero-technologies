@@ -242,6 +242,29 @@
     </div>
   </section>
 
+  <section id="afo" class="view page" hidden>
+    <div class="snr">
+      <section class="panel wide lead">
+        <h2>AirForexOne, on its own</h2>
+        <p>This page follows one idea only: AirForexOne's trend, breakout and pullback, built as fixed rules from their public posts. Nothing else is mixed in.</p>
+        <ol class="howto">
+          <li><b>Trend.</b> The daily and the 4 hour charts both go the same way: the last close is past its 20 average, and the 20 is past the 50. Buys only in an uptrend, sells only in a downtrend.</li>
+          <li><b>Breakout.</b> A 1 hour candle closes past the last swing high (the last swing low, for a sell). The move must be at least 1.5 normal 1 hour candles.</li>
+          <li><b>Pullback.</b> Draw the Fibonacci from the start of the move to its end. Wait for price to come back to the 0.618 level. A close past the start ends the idea.</li>
+          <li><b>Entry.</b> At the 0.618, a 15 minute candle must close past the highs of the 3 before it (the lows, for a sell), and pass at least 2 of 3 quality checks. In the test this won more often than simply buying at 0.618.</li>
+          <li><b>Stop and targets.</b> Stop past the lowest point since the touch. At TP1, 1 times the risk, move the stop to the entry. TP2 is 1.5 times the risk.</li>
+        </ol>
+        <form id="afo-form" class="pickone">
+          <label for="afo-market">Market</label>
+          <select id="afo-market"><option value="deriv:frxEURUSD">EUR/USD</option><option value="deriv:frxXAUUSD">Gold/USD</option><option value="deriv:frxGBPUSD">GBP/USD</option><option value="deriv:frxUSDJPY">USD/JPY</option><option value="deriv:R_75">Volatility 75 Index</option></select>
+          <button class="btn main" id="afo-go">Read it the AirForexOne way</button>
+        </form>
+      </section>
+      <div id="afo-out" class="snr-out"></div>
+      <section class="panel wide"><h2>How this did in the test</h2><div id="afo-past"></div></section>
+    </div>
+  </section>
+
   <section id="risk" class="view page" hidden>
     <div class="risk">
       <section class="panel wide lead">

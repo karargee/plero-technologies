@@ -3,7 +3,7 @@ import { tradingNav } from '~/data/site'
 
 definePageMeta({
   key: 'trading', // one page for every tool, so switching keeps screenshots and results
-  validate: (route) => !route.params.tool || ['strategies', 'fundamentals', 'research', 'snr', 'journal', 'risk', 'chart'].includes(String(route.params.tool)),
+  validate: (route) => !route.params.tool || ['strategies', 'fundamentals', 'research', 'snr', 'airforexone', 'journal', 'risk', 'chart'].includes(String(route.params.tool)),
   // Between tools the page scrolls itself (see below).
   scrollToTop: (_to, from) => !/^\/trading(\/|$)/.test(from.path),
 })
@@ -30,7 +30,7 @@ const openTrades = ref(0)
 const { sb: accountSb, user: accountUser, ready: accountReady } = useAccount()
 let stopSync: (() => void) | undefined
 // These tools are for people with a Plero account. The rest stay open to everyone.
-const forMembers: Record<string, string> = { analyse: 'Check my trade', snr: 'Malaysian SNR', journal: 'the trade journal' }
+const forMembers: Record<string, string> = { analyse: 'Check my trade', snr: 'Malaysian SNR', afo: 'AirForexOne', journal: 'the trade journal' }
 const locked = computed(() => tool.value.view in forMembers && (!accountReady.value || !accountUser.value))
 const countOpen = (e: Event) => (openTrades.value = (e as CustomEvent<number>).detail)
 let app: any
