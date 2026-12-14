@@ -284,8 +284,6 @@ export function setupAnalyse() {
     if (first) { const s = kinds.flatMap((k) => k.symbols).find((x) => x.id === first); pickMarket(first, s?.name ?? first); return; }
     scan();
   });
-  $('strict').checked = remember('strict', false) === true;
-  $('strict').addEventListener('change', (e) => setStrict(e.target.checked));
   $('strict-go').addEventListener('click', search);
   fillMarkets();
   // Typing filters the market buttons across every kind.

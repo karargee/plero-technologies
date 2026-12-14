@@ -16,12 +16,13 @@ export const ENTRY15 = {
   target: 1.5, // take profit 2, in times the risk
 };
 
-// The rule above, played on live-page terms over 13 markets from March to December 2026 (one year of Deriv's 15 minute
-// candles, the first 100 days used to warm up), with the spread paid. 'today' is entering strict trades at once.
+// The rule above, played on live-page terms over 24 markets from March to December 2026 (one year of Deriv's 15 minute
+// candles, the first 100 days used to warm up), with the spread paid. For the newer synthetics Deriv gives no spread,
+// so about 8% of a normal 15 minute candle was used. 'today' is entering strict trades at once.
 export const ENTRY15_PAST = {
-  n: 557, from: 'March', to: 'December 2026', markets: 13, first: 55, second: 43, average: 0.12, margin: 0.1, monthsAhead: 7, months: 10, today: 34,
-  without: { first: 52, average: 0.04 }, // the same entry without the quality checks
-  groups: { forex: [237, 62, 0.28], synthetics: [186, 54, 0.12], btc: [88, 49, -0.06], gold: [46, 39, -0.32] },
+  n: 1557, from: 'March', to: 'December 2026', markets: 24, first: 53, second: 41, average: 0.09, margin: 0.06, monthsAhead: 7, months: 10, today: 34,
+  without: { first: 52, average: 0.04 }, // the same entry without the quality checks, on the first 13 markets
+  groups: { forex: [237, 62, 0.28], volatility: [614, 54, 0.12], stepJump: [121, 51, 0.17], boomCrash: [451, 50, -0.02], btc: [88, 49, -0.06], gold: [46, 39, -0.32] },
 };
 
 const SPAN = 900_000;
