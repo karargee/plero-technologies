@@ -11,6 +11,7 @@ useSeoMeta({
     <HeroSection />
     <LivePriceStrip />
     <LiveChartSection />
+    <QuotesSection />
     <StepsSection />
     <InActionSection />
     <ShowcaseSection />

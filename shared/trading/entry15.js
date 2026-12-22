@@ -47,7 +47,14 @@ export function entry15(t, low, { spread = 0, since = 0, after = 0 } = {}) {
   let touch = -1;
   if (t.ready) touch = done.findIndex((x) => x.time >= since);
   else for (let q = Math.max(0, n - ENTRY15.window - 4); q < n; q++) if (reached(done[q])) { touch = q; break; }
-  if (touch < 0) return { state: 'wait', level: t.near };
+  // Before the confirmation the prices are only an estimate, so the picture can still show the zones.
+  const about = (entry, stop) => {
+    const a = range.at(-1);
+    if ((entry - stop) * s < ENTRY15.least * a) stop = entry - s * ENTRY15.least * a;
+    const risk = (entry - stop) * s;
+    return { entry, stop, tp1: entry + s * ENTRY15.first * risk, target: entry + s * ENTRY15.target * risk };
+  };
+  if (touch < 0) return { state: 'wait', level: t.near, about: about(t.near, t.near - s * (ENTRY15.room + 0.5) * range.at(-1)) };
   const extreme = (to) => {
     let e = s > 0 ? Infinity : -Infinity;
     for (let q = touch; q <= to; q++) e = s > 0 ? Math.min(e, done[q].low) : Math.max(e, done[q].high);
@@ -95,5 +102,5 @@ export function entry15(t, low, { spread = 0, since = 0, after = 0 } = {}) {
   const a = range.at(-1);
   const level = trigger(n);
   const stop = extreme(n - 1) - s * ENTRY15.room * a;
-  return { state: 'watching', trigger: level, stop, until, level: t.near };
+  return { state: 'watching', trigger: level, stop, until, level: t.near, about: about(level, stop) };
 }

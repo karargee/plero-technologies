@@ -436,6 +436,9 @@ function entryPanel(t, a) {
   const buy = t.side === 'buy';
   const past = buy ? 'above' : 'below';
   const go = e.state === 'confirmed' && !e.chase;
+  // Before the confirmation the zones are drawn from estimated prices; the confirmation fixes the real ones.
+  const plan = e.entry ? e : e.about;
+  const est = !e.entry && plan ? ', about' : '';
   const steps = [
     [`Price reaches the ${t.frame} level at ${price(t.near, d)}`, e.state !== 'wait'],
     [`A 15 minute candle closes ${past} the ${buy ? 'highs' : 'lows'} of the 3 before it, within ${ENTRY15.window / 4} hours`, ['confirmed', 'won', 'lost', 'costly', 'weak'].includes(e.state)],
@@ -446,15 +449,14 @@ function entryPanel(t, a) {
   const picture = {
     made: Date.now(), market: chart.symbol, sub: '15 minute chart: the entry', digits: digitsFor(chart), tone: go ? t.side : 'wait',
     label: go ? `${t.side.toUpperCase()} NOW` : entryWords[e.state].toUpperCase(), bars: chart.candles.map((c) => [c.open, c.high, c.low, c.close]),
-    zones: e.entry ? [[e.entry, e.target, 1], [e.entry, e.stop, 0]] : [],
-    path: e.entry ? [e.entry, e.target] : undefined,
+    zones: plan ? [[plan.entry, plan.target, 1], [plan.entry, plan.stop, 0]] : [],
+    path: plan ? [plan.entry, plan.target] : undefined,
     levels: [
-      ...(e.target ? [['TP2', e.target, 'up'], ['TP1, stop to entry', e.tp1, 'up']] : []),
-      ...(e.entry ? [['Entry', e.entry, 'entry']] : []),
-      ...(e.state === 'watching' ? [[`Close ${past} this`, e.trigger, 'up']] : []),
-      ...(e.entry ? [] : [[`${t.frame} level`, t.near, 'entry']]),
+      ...(plan ? [[`TP2${est}`, plan.target, 'up'], [`TP1${est}, stop to entry`, plan.tp1, 'up']] : []),
+      ...(plan ? [[e.state === 'watching' ? `Entry: a close ${past} this` : e.state === 'wait' ? `${t.frame} level: entry, about` : `Entry${est}`, plan.entry, 'entry']] : []),
+      ...(plan ? [] : [[`${t.frame} level`, t.near, 'entry']]),
       ['Price now', chart.last, 'now'],
-      ...(e.stop ? [[e.entry ? 'Stop loss' : 'Stop, about', e.stop, 'down']] : []),
+      ...(plan ? [[`Stop loss${est}`, plan.stop, 'down']] : []),
     ],
     foot: go ? `Confirmed at ${clock(e.at)}. TP1 ${ENTRY15.first}×, TP2 ${ENTRY15.target}× the risk` : entryWords[e.state],
   };
@@ -466,7 +468,8 @@ function entryPanel(t, a) {
     h('ol', { class: 'steps' }, steps.map(([text, done]) => h('li', { class: done ? 'done' : '' }, text))),
     h('h5', {}, 'Quality checks on the confirmation candle'),
     h('ul', { class: 'checks' }, qualityChecks(t, e).map((c) => h('li', { class: c.ok === undefined ? 'notyet' : c.ok ? 'yes' : 'no' }, h('span', { class: 'sr' }, c.ok === undefined ? 'Not yet: ' : c.ok ? 'Passed: ' : 'Not passed: '), c.text))),
-    e.entry && h('dl', { class: 'orders' }, row('Entry', e.entry, ''), row('Stop loss', e.stop, 'loss'), row('TP1: move stop to entry', e.tp1, 'gain'), row('TP2', e.target, 'gain')),
+    plan && h('dl', { class: 'orders' }, row(`Entry${est}`, plan.entry, ''), row(`Stop loss${est}`, plan.stop, 'loss'), row(`TP1${est}: move stop to entry`, plan.tp1, 'gain'), row(`TP2${est}`, plan.target, 'gain')),
+    est && h('p', { class: 'hint' }, 'These prices are an estimate, so you can see where the zones will be. Do not place the order yet: the 15 minute confirmation sets the real entry and stop.'),
     /gold/i.test(a.today.symbol) && h('p', { class: 'late' }, `Careful on gold: in the test it reached TP1 only ${ENTRY15_PAST.groups.gold[1]}% of the time and lost overall. Gold's 15 minute swings are wild, so the small stop was hit too often.`),
     entryRecord());
 }
