@@ -395,6 +395,8 @@ dialog::backdrop { background: rgb(5 7 10 / .6); }
 .nearest [open] > summary::before { content: '▾' / ''; }
 .nearest summary small { margin-left: auto; font-size: 14px; color: var(--soft); }
 .nearest .side-card { max-width: 620px; margin: 0 auto 16px; border: 0; }
+.every summary small.verdict-best, .every summary small.verdict-ok { color: var(--up-text); font-weight: 600; }
+.every summary small.verdict-no { color: var(--soft); }
 .own { display: grid; gap: 10px; padding: 20px 22px; border-radius: 16px; border: 2px solid var(--accent); background: color-mix(in srgb, var(--accent) 7%, var(--panel)); }
 .own ul { display: grid; gap: 5px; padding: 0; list-style: none; }
 .own li { position: relative; padding-left: 24px; }

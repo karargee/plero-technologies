@@ -235,7 +235,9 @@ export async function place(analysis, { market, images, news, today: facts = {},
     // A buy stop sits above the price, so its stop loss may be above the price too.
     return [{ ...s, pro, order, state: order === 'stop' ? 'waiting' : stateOf(s.direction, s.plan, live.last) }];
   });
-  if (action) return { ...analysis, setups, live, why, watch: null, action, today, times, charts, mine, view, tools, snr, trades: only ? trades.slice(0, 10) : pickTrades(trades) };
+  // Each strategy's own best trade, so the page can show what every one of them sees and why it was or was not taken.
+  const strategies = only ? null : [...new Set(trades.map((t) => t.model).filter(Boolean))].map((m) => trades.find((t) => t.model === m));
+  if (action) return { ...analysis, setups, live, why, watch: null, action, today, times, charts, mine, view, tools, snr, strategies, trades: only ? trades.slice(0, 10) : pickTrades(trades) };
   if (setups.some((s) => s.plan)) return { ...analysis, setups, live, why, watch: null };
 
   // Nothing to place now, so show what would start a trade instead.

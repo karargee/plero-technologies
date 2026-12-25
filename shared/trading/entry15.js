@@ -26,6 +26,13 @@ export const ENTRY15_PAST = {
   groups: { forex: [88, 63, 0.26], volatility: [238, 48, -0.05], stepJump: [42, 57, 0.19], boomCrash: [117, 55, 0.14], btc: [11, 36, -0.41], gold: [10, 40, -0.06] },
 };
 
+// The same replay, by strategy: [trades, % that reached TP1, average per 1 risked]. Trendline is from the replay
+// without the new rules, since they now skip it.
+export const STRATEGY_PAST = {
+  fvg: [79, 54, 0.12], retest: [53, 51, -0.05], counterline: [150, 54, 0.04], trendline: [142, 41, -0.19], pullback: [29, 41, -0.1], level: [75, 57, 0.14],
+  sweep: [16, 75, 0.74], zone: [30, 47, 0.08], breaker: [13, 54, 0.31], eqsweep: [2, 0, -1.01], breakout: [32, 53, 0.16], pdl: [17, 41, -0.26], ote: [10, 30, -0.59], orderblock: [7, 43, -0.39],
+};
+
 // Forex, gold and BTC: confirmations from 07:00 to 16:00 UTC (08:00 to 17:00 in Nigeria), when London trades,
 // alone and then with New York. Outside those hours they lost in the test.
 export const BEST_HOURS = [7, 16];

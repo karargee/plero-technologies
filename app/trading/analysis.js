@@ -7,7 +7,8 @@ import { prose } from './research.js';
 import { strictExtras, strictMarkets, strictState } from '../../shared/trading/strict.js';
 import { toolList } from '../../shared/trading/tools.js';
 import { explainTrade, moneyFor } from '../../shared/trading/explain.js';
-import { ENTRY15, ENTRY15_PAST, BEST_HOURS } from '../../shared/trading/entry15.js';
+import { ENTRY15, ENTRY15_PAST, BEST_HOURS, STRATEGY_PAST } from '../../shared/trading/entry15.js';
+import { modelNames } from '../../shared/trading/models.js';
 
 const box = (...kids) => $('result').replaceChildren(h('div', { class: `result ${strictOn() ? 'strict' : ''}`, id: 'verdict' }, kids));
 // Check my trade now shows one trade only: the best strict one, entered on its 15 minute confirmation.
@@ -546,6 +547,52 @@ function bestOf(a) {
   return strict.filter((t) => rankOf(t) < 99).sort((x, y) => rankOf(x) - rankOf(y) || (strictState(x) === 'pass' ? 0 : 1) - (strictState(y) === 'pass' ? 0 : 1))[0] ?? null;
 }
 
+// Every strategy's own best trade: what it sees, why, and why it was or was not the trade to take.
+function everyStrategy(a) {
+  const list = a.strategies ?? [];
+  if (!list.length) return null;
+  const best = bestOf(a);
+  const idle = Object.entries(modelNames).filter(([m]) => !list.some((t) => t.model === m)).map(([, name]) => name);
+  const verdict = (t) => {
+    if (best && t.id === best.id) return ['best', 'This is the best trade above'];
+    const state = strictState(t);
+    if (state === 'no') return ['no', `Not taken: ${t.strict.find((c) => !c.ok).text.replace(/^./, (c) => c.toLowerCase())}`];
+    if (t.entry15 && rankOf(t) >= 99) return ['no', `Not taken: ${entryWords[t.entry15.state].replace(/: skip$/, '').toLowerCase()}`];
+    return ['ok', state === 'later' ? 'Passes, but wait' : 'Passes every check'];
+  };
+  const record = (t) => {
+    const r = STRATEGY_PAST[t.model];
+    if (!r || r[0] < 20) return `Too few trades of this kind in our 2026 replay to judge it${r ? ` (${r[0]})` : ''}.`;
+    return `In our 2026 replay, ${r[0]} strict trades of this kind reached TP1 ${r[1]}% of the time and averaged ${r[2] > 0 ? '+' : ''}${r[2]} for every 1 risked.`;
+  };
+  return h('section', { class: 'nearest every' },
+    h('h3', {}, `What every strategy sees on ${a.today.symbol}`),
+    h('p', { class: 'hint' }, 'Each strategy found its own place to trade. Open one for its picture, its entry, stop loss and take profit, and why. Only one that passes every check and confirms on the 15 minute chart is the trade to take: the others are here so you can see why they were left out.'),
+    list.map((t) => {
+      const d = digitsFor(a.charts[t.frame]);
+      const [kind, words] = verdict(t);
+      const body = h('div', { class: 'side-card' });
+      const fill = () => {
+        const view = sideView(t, a);
+        const { short } = explained(t, a);
+        const { good, bad } = reasonsFor(t, a);
+        body.append(...[
+          h('p', { class: kind === 'no' ? 'late' : 'short' }, h('b', {}, `${words}. `), kind === 'no' ? 'Do not trade it from this list.' : ''),
+          tradeCard(view),
+          h('p', { class: 'short' }, h('b', {}, 'Why it was found: '), short),
+          h('dl', { class: 'orders' }, ...[['Entry', t.entry, ''], ['Stop loss (SL)', t.stop, 'loss'], ...t.targets.map((x, i) => [`Take profit ${i + 1} (TP${i + 1})`, x.price, 'gain'])].map(([n, p, c]) => h('div', { class: c }, h('dt', {}, n), h('dd', { class: 'num' }, price(p, d))))),
+          h('h4', {}, `Reasons to ${t.side}`), h('ul', { class: 'for' }, good.map((x) => h('li', {}, x))),
+          bad.length > 0 && [h('h4', {}, 'Reasons against it'), h('ul', { class: 'against' }, bad.map((x) => h('li', {}, x)))],
+          h('h4', {}, 'Strict checks'), checkList(t.strict),
+          h('p', { class: 'hint' }, record(t)),
+        ].flat(3).filter(Boolean));
+      };
+      return h('details', { ontoggle: (e) => { if (e.target.open && !body.childElementCount) fill(); } },
+        h('summary', {}, h('span', { class: `badge ${t.direction}` }, cap(t.side)), h('b', {}, t.name), h('span', {}, t.frame), h('span', { class: 'num' }, t.ready ? 'Signal now' : `at ${price(t.entry, d)}`), h('small', { class: `verdict-${kind}` }, words)), body);
+    }),
+    idle.length > 0 && h('p', { class: 'hint' }, `Nothing near the price now: ${idle.join(', ')}.`));
+}
+
 function bestBody(a) {
   if (!a.action) return h('div', { class: 'ways' }, h('div', { class: 'no-trade' }, h('h3', {}, 'No trade now'), h('p', {}, 'Live prices for this market did not load. Try again in a moment, or search the other markets.'), searchButton('main')));
   const t = bestOf(a);
@@ -557,7 +604,7 @@ function bestBody(a) {
         h('p', {}, dead ? `There was a setup here, but ${entryLine(dead, digitsFor(a.charts[dead.frame])).replace(/^./, (c) => c.toLowerCase())}` : 'Plero only shows a trade when it passes every strict check and then confirms on the 15 minute chart. Most of the time a market has none. That is the point: no trade is better than a bad one.'),
         h('div', { class: 'actions' }, searchButton('main')),
         near && [h('h4', {}, `The closest idea here: ${near.side}, ${near.name.toLowerCase()}, ${near.frame} chart. Not ready because:`), checkList(near.strict.filter((c) => !c.ok))]),
-      entryRecord(), toolPanel(a));
+      everyStrategy(a), entryRecord(), toolPanel(a));
   }
   const go = t.entry15?.state === 'confirmed' && !t.entry15.chase;
   return h('div', { class: 'ways' }, ownTrade(a),
@@ -566,6 +613,7 @@ function bestBody(a) {
     a.today.synthetic && h('p', { class: 'late' }, /boom|crash/i.test(a.today.symbol) ? `Boom and Crash spike without warning. In the test they reached TP1 ${ENTRY15_PAST.groups.boomCrash[1]}% of the time, but a single spike can take the stop at once. Keep the size very small.` : `This index comes from a random number generator. It is not steered against you, but nothing on the chart can see the next move for sure. In the test Volatility indices reached TP1 ${ENTRY15_PAST.groups.volatility[1]}% of the time and came out about even. Keep the size small.`),
     h('div', { class: 'duo single' }, strictCard(t, a)),
     h('div', { class: 'actions' }, searchButton('')),
+    everyStrategy(a),
     toolPanel(a));
 }
 
