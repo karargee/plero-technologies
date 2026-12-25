@@ -7,7 +7,7 @@ import { prose } from './research.js';
 import { strictExtras, strictMarkets, strictState } from '../../shared/trading/strict.js';
 import { toolList } from '../../shared/trading/tools.js';
 import { explainTrade, moneyFor } from '../../shared/trading/explain.js';
-import { ENTRY15, ENTRY15_PAST } from '../../shared/trading/entry15.js';
+import { ENTRY15, ENTRY15_PAST, BEST_HOURS } from '../../shared/trading/entry15.js';
 
 const box = (...kids) => $('result').replaceChildren(h('div', { class: `result ${strictOn() ? 'strict' : ''}`, id: 'verdict' }, kids));
 // Check my trade now shows one trade only: the best strict one, entered on its 15 minute confirmation.
@@ -405,10 +405,11 @@ const missing = (t) => t.strict.filter((c) => !c.ok).map((c) => c.text).join('. 
 const searchButton = (cls) => h('button', { class: `btn ${cls}`, type: 'button', onclick: () => $('strict-go').click() }, `Search ${strictMarkets.length} markets for one`);
 
 // The 15 minute entry: what to wait for on the 15 minute chart, or the trade once it is confirmed.
+const hoursText = `${BEST_HOURS[0] + 1}:00 to ${BEST_HOURS[1] + 1}:00 Nigeria time, when London and New York trade`;
 const clock = (t) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 const entryWords = {
   wait: 'Wait for price', watching: 'Watch the 15 minute chart', confirmed: 'Confirmed on 15 minutes', costly: 'Skip: the spread is too big',
-  weak: 'Weak confirmation: skip', cancelled: 'Cancelled', expired: 'No confirmation in time', won: 'Already reached its target', lost: 'Already hit its stop',
+  weak: 'Weak confirmation: skip', offhours: 'Outside the best hours: skip', tired: 'The day has already moved: skip', cancelled: 'Cancelled', expired: 'No confirmation in time', won: 'Already reached its target', lost: 'Already hit its stop',
 };
 export const entryLine = (t, d) => {
   const e = t.entry15;
@@ -421,6 +422,8 @@ export const entryLine = (t, d) => {
     confirmed: () => e.chase ? `Confirmed at ${clock(e.at)}, but price has already run more than halfway to the target. Do not chase it.` : `Confirmed at ${clock(e.at)}. ${cap(t.side)} near ${price(e.entry, d)}, stop ${price(e.stop, d)}. At TP1 ${price(e.tp1, d)} move the stop to the entry. TP2 ${price(e.target, d)}.`,
     costly: () => 'The 15 minute stop would be so small that the spread eats too much of it. Skip it.',
     weak: () => `A 15 minute candle closed ${past} the level at ${clock(e.at)}, but it passed fewer than 2 of the 3 quality checks. Skip it: weak confirmations lost in the test.`,
+    offhours: () => `It confirmed at ${clock(e.at)}, outside ${hoursText}. In our test, confirmations at other times lost, so skip it.`,
+    tired: () => `It confirmed at ${clock(e.at)}, but the market had already moved its normal daily range today. In our test, those trades lost: there is little move left. Skip it.`,
     cancelled: () => `Price closed through the level at ${clock(e.at)}. The idea is over.`,
     expired: () => `No 15 minute confirmation came within ${ENTRY15.window / 4} hours of price reaching the level. Let it go.`,
     won: () => `It confirmed at ${clock(e.at)} and has already reached its target. Too late now.`,
@@ -441,8 +444,10 @@ function entryPanel(t, a) {
   const est = !e.entry && plan ? ', about' : '';
   const steps = [
     [`Price reaches the ${t.frame} level at ${price(t.near, d)}`, e.state !== 'wait'],
-    [`A 15 minute candle closes ${past} the ${buy ? 'highs' : 'lows'} of the 3 before it, within ${ENTRY15.window / 4} hours`, ['confirmed', 'won', 'lost', 'costly', 'weak'].includes(e.state)],
-    [`It passes at least 2 of the 3 quality checks below`, ['confirmed', 'won', 'lost', 'costly'].includes(e.state)],
+    [`A 15 minute candle closes ${past} the ${buy ? 'highs' : 'lows'} of the 3 before it, within ${ENTRY15.window / 4} hours`, ['confirmed', 'won', 'lost', 'costly', 'weak', 'offhours', 'tired'].includes(e.state)],
+    [`It passes at least 2 of the 3 quality checks below`, ['confirmed', 'won', 'lost', 'costly', 'offhours', 'tired'].includes(e.state)],
+    ...(a.today.synthetic ? [] : [[`It confirms between ${hoursText}`, ['confirmed', 'won', 'lost', 'costly', 'tired'].includes(e.state)]]),
+    [`The market has not already moved its normal daily range today`, ['confirmed', 'won', 'lost', 'costly'].includes(e.state)],
     [`Enter at that close. Stop past the ${buy ? 'lowest' : 'highest'} point since the touch`, e.state === 'confirmed'],
     [`At TP1, ${ENTRY15.first} times the risk, move the stop to the entry. TP2 is ${ENTRY15.target} times the risk`, false],
   ];
@@ -493,7 +498,7 @@ const entryRecord = () => {
       h('div', {}, h('small', {}, 'Reached TP2'), h('b', {}, `${p.second}%`)),
       h('div', {}, h('small', {}, 'Average per trade'), h('b', {}, `${p.average >= 0 ? '+' : ''}${p.average}×`)),
       h('div', {}, h('small', {}, 'Months ahead'), h('b', {}, `${p.monthsAhead} of ${p.months}`))),
-    h('p', { class: 'hint' }, `Tested on ${p.n} strict trades over ${p.markets} markets, ${p.from} to ${p.to}, with the spread paid. ${p.first}% reached TP1, against ${p.today}% that reached the target when strict trades were entered at once. The average was ${p.average >= 0 ? '+' : ''}${p.average} for every 1 risked, give or take ${p.margin}: a small edge that could still be luck. Forex pairs did best (${p.groups.forex[1]}% reached TP1), then Volatility indices (${p.groups.volatility[1]}%, ${p.groups.volatility[0]} trades). Boom and Crash came out even, and BTC and gold lost. No trade is sure: risk about 1% a trade.`));
+    h('p', { class: 'hint' }, `Check my trade was replayed every 15 minutes over ${p.markets} markets, ${p.from} to ${p.to}, with the spread paid. It now takes only confirmations in the best hours, before the day has made its normal move, not on trendlines, and with no untouched equal highs or lows in the way. That gave ${p.n} trades: ${p.first}% reached TP1, and they averaged ${p.average >= 0 ? '+' : ''}${p.average} for every 1 risked, give or take ${p.margin}. Without these rules the same year gave ${p.all.n.toLocaleString('en-US')} trades averaging ${p.all.average}. The rules were chosen on this same year, so expect a little less in future. Forex did best (${p.groups.forex[1]}% reached TP1, ${p.groups.forex[0]} trades). Volatility indices came out about even, and gold and BTC lost. No trade is sure: risk about 1% a trade.`));
 };
 
 function strictCard(t, a) {
@@ -558,7 +563,7 @@ function bestBody(a) {
   return h('div', { class: 'ways' }, ownTrade(a),
     h('div', { class: `winner ${go ? 'buy' : ''}` }, h('h3', {}, go ? `${cap(t.side)} now: confirmed on 15 minutes` : `The best trade here: ${t.side}, but wait for the 15 minute confirmation`),
       h('p', {}, go ? 'Every strict check passed and the 15 minute candle confirmed it. Enter near the entry, and move your stop to the entry at TP1.' : 'Do not enter yet. Follow the steps in the 15 minute box: no confirmation means no trade.')),
-    a.today.synthetic && h('p', { class: 'late' }, /boom|crash/i.test(a.today.symbol) ? `Boom and Crash spike without warning. In the test this entry came out about even on them (${ENTRY15_PAST.groups.boomCrash[1]}% reached TP1), so it has no edge here. Keep the size very small, or trade a Volatility index instead.` : `This index comes from a random number generator. It is not steered against you, but nothing on the chart can see the next move for sure. In the test this entry reached TP1 ${ENTRY15_PAST.groups.volatility[1]}% of the time on Volatility indices, a little better than chance. Keep the size small.`),
+    a.today.synthetic && h('p', { class: 'late' }, /boom|crash/i.test(a.today.symbol) ? `Boom and Crash spike without warning. In the test they reached TP1 ${ENTRY15_PAST.groups.boomCrash[1]}% of the time, but a single spike can take the stop at once. Keep the size very small.` : `This index comes from a random number generator. It is not steered against you, but nothing on the chart can see the next move for sure. In the test Volatility indices reached TP1 ${ENTRY15_PAST.groups.volatility[1]}% of the time and came out about even. Keep the size small.`),
     h('div', { class: 'duo single' }, strictCard(t, a)),
     h('div', { class: 'actions' }, searchButton('')),
     toolPanel(a));

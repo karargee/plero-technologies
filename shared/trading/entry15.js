@@ -16,14 +16,39 @@ export const ENTRY15 = {
   target: 1.5, // take profit 2, in times the risk
 };
 
-// The rule above, played on live-page terms over 24 markets from March to December 2026 (one year of Deriv's 15 minute
-// candles, the first 100 days used to warm up), with the spread paid. For the newer synthetics Deriv gives no spread,
-// so about 8% of a normal 15 minute candle was used. 'today' is entering strict trades at once.
+// Check my trade replayed every 15 minutes over 24 markets, March to December 2026 (one year of Deriv's 15 minute
+// candles, the first 75 days used to warm up), with the site's own strict checks, this entry and the spread paid. For
+// synthetics Deriv gives no spread, so about 8% of a normal 15 minute candle was used. With the four rules (best hours,
+// the day's move, no trendlines, no equal highs in the way) on. 'all' is the same replay without them.
 export const ENTRY15_PAST = {
-  n: 1557, from: 'March', to: 'December 2026', markets: 24, first: 53, second: 41, average: 0.09, margin: 0.06, monthsAhead: 7, months: 10, today: 34,
-  without: { first: 52, average: 0.04 }, // the same entry without the quality checks, on the first 13 markets
-  groups: { forex: [237, 62, 0.28], volatility: [614, 54, 0.12], stepJump: [121, 51, 0.17], boomCrash: [451, 50, -0.02], btc: [88, 49, -0.06], gold: [46, 39, -0.32] },
+  n: 506, from: 'March', to: 'December 2026', markets: 24, first: 53, second: 37, average: 0.06, margin: 0.05, monthsAhead: 8, months: 10,
+  all: { n: 1122, first: 48, average: -0.01 },
+  groups: { forex: [88, 63, 0.26], volatility: [238, 48, -0.05], stepJump: [42, 57, 0.19], boomCrash: [117, 55, 0.14], btc: [11, 36, -0.41], gold: [10, 40, -0.06] },
 };
+
+// Forex, gold and BTC: confirmations from 07:00 to 16:00 UTC (08:00 to 17:00 in Nigeria), when London trades,
+// alone and then with New York. Outside those hours they lost in the test.
+export const BEST_HOURS = [7, 16];
+export const inBestHours = (time) => { const h = new Date(time).getUTCHours(); return h >= BEST_HOURS[0] && h < BEST_HOURS[1]; };
+
+/**
+ * The rules that apply at the moment of the confirmation. e: what entry15 returned. low: 15 minute candles. day:
+ * daily candles, the last one forming. A confirmation outside the best hours becomes 'offhours'; one that came after
+ * the market had already moved its normal daily range (the average of the last 14 days) becomes 'tired'.
+ */
+export function entryRules(e, { low, day, synthetic }) {
+  if (!e?.at || !['confirmed', 'won', 'lost'].includes(e.state)) return e;
+  if (!synthetic && !inBestHours(e.at)) return { ...e, state: 'offhours' };
+  const start = Math.floor(e.at / 86_400_000) * 86_400_000;
+  const past = (day ?? []).filter((d) => d.time < start).slice(-14);
+  if (past.length >= 10 && low) {
+    const adr = past.reduce((z, d) => z + d.high - d.low, 0) / past.length;
+    const today = low.filter((x) => x.time >= start && x.time < e.at);
+    const range = Math.max(...today.map((x) => x.high)) - Math.min(...today.map((x) => x.low));
+    if (today.length && range >= adr) return { ...e, state: 'tired', used: range / adr };
+  }
+  return e;
+}
 
 const SPAN = 900_000;
 

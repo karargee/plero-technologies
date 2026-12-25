@@ -982,3 +982,30 @@ test('AirForexOne: trend, breakout and the 0.618 pullback', () => {
   const r = afoRead({ '1D': bars(up, 864e5), '4h': bars(up.map((x) => -x), 144e5), '1h': bars(p, 36e5), '15m': bars(p, 9e5) });
   assert.equal(r.state, 'no trend');
 });
+
+test('Check my trade rules at the confirmation: best hours, the day already moved, trendlines and equal highs', async () => {
+  const { entryRules } = await import('../shared/trading/entry15.js');
+  const { strictChecks } = await import('../shared/trading/strict.js');
+  const D = 86_400_000;
+  const noon = Date.UTC(2026, 5, 10, 12, 0);
+  const evening = Date.UTC(2026, 5, 10, 19, 0);
+  const e = (at) => ({ state: 'confirmed', at, entry: 1, stop: 0.9, target: 1.15, tp1: 1.1 });
+  // Forex, gold and BTC only in London and London-New York hours; synthetics at any hour.
+  assert.equal(entryRules(e(evening), { synthetic: false }).state, 'offhours');
+  assert.equal(entryRules(e(noon), { synthetic: false }).state, 'confirmed');
+  assert.equal(entryRules(e(evening), { synthetic: true }).state, 'confirmed');
+  // 14 days that each moved 1; today has already moved 1.2 before the confirmation.
+  const day = Array.from({ length: 15 }, (_, k) => ({ time: Date.UTC(2026, 5, 10) - (14 - k) * D, open: 10, high: 10.5, low: 9.5, close: 10 }));
+  const quiet = [{ time: noon - 3_600_000, open: 10, high: 10.3, low: 9.9, close: 10.2 }];
+  const busy = [{ time: noon - 3_600_000, open: 10, high: 10.7, low: 9.5, close: 10.6 }];
+  assert.equal(entryRules(e(noon), { low: quiet, day, synthetic: false }).state, 'confirmed');
+  assert.equal(entryRules(e(noon), { low: busy, day, synthetic: false }).state, 'tired');
+  // Waiting trades are left alone.
+  assert.equal(entryRules({ state: 'watching' }, { synthetic: false }).state, 'watching');
+  const about = { synthetic: true, closed: false, news: [] };
+  const base = { side: 'buy', grade: 'A', agree: 3, area: true, frame: '4h', costly: false, ready: false, model: 'zone', pool: null };
+  const failed = (t) => strictChecks(t, about).filter((c) => !c.ok).map((c) => c.text);
+  assert.deepEqual(failed(base), []);
+  assert.match(failed({ ...base, model: 'trendline' })[0], /trendline/);
+  assert.match(failed({ ...base, pool: 1.2 })[0], /equal highs/);
+});

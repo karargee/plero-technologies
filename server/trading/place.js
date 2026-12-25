@@ -5,7 +5,7 @@ import { bestTimeframe, findSwings, lastBreak, readAction } from '../../shared/t
 import history from '../../shared/trading/history.js';
 import { pastOf } from '../../shared/trading/winrate.js';
 import { strictChecks, strictState } from '../../shared/trading/strict.js';
-import { entry15 } from '../../shared/trading/entry15.js';
+import { entry15, entryRules } from '../../shared/trading/entry15.js';
 import { toolTable } from '../../shared/trading/tools.js';
 import { snrMap } from '../../shared/trading/snr.js';
 import { grader } from '../../shared/trading/grade.js';
@@ -207,7 +207,7 @@ export async function place(analysis, { market, images, news, today: facts = {},
         if (strictState(t) === 'no' || !spanOf[t.frame] || !low) return t;
         const since = looked.byFrame[t.frame].at(-2).time;
         const e = entry15(t, low, { spread: spreads[data.symbol] ?? 0, since, after: since + spanOf[t.frame] });
-        return e ? { ...t, entry15: e } : t;
+        return e ? { ...t, entry15: entryRules(e, { low, day: looked.byFrame['1D'], synthetic: Boolean(data.synthetic) }) } : t;
       });
       if (low && trades.some((t) => t.entry15) && !charts['15m']) charts['15m'] = chartFor(found.id, '15m', low, data);
       const own = analysis.position;

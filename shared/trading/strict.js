@@ -15,6 +15,10 @@ export function strictChecks(t, { synthetic, closed, news, better, against, now 
     check(Boolean(t.area), 'The daily chart has turned in this area at least 3 times', 'The daily chart has not turned in this area often enough'),
     check(t.frame === '1h' || t.frame === '4h', `It is on the ${t.frame} chart`, `It is on the ${t.frame} chart, where the spread costs more`),
     check(!t.costly, 'The normal spread is small beside the stop loss', 'The normal spread is too big beside the stop loss'),
+    // From a year of Check my trade replayed on 24 markets (2026): trendline trades and trades with untouched equal highs
+    // (lows, for a sell) in the way lost, while the rest came out ahead.
+    check(t.model !== 'trendline', 'It is not a trendline trade', 'It is a trendline trade, and those lost in our test'),
+    check(t.pool == null, `No untouched equal ${t.side === 'sell' ? 'lows' : 'highs'} stand in the way`, `Untouched equal ${t.side === 'sell' ? 'lows' : 'highs'} stand in the way: price turned back there twice, and trades like this lost in our test`),
     check(!other, t.ready ? 'Price action agrees with the signal' : 'Price is still coming to the level, so it is not too late', 'Price action points the other way'),
     ...(synthetic ? [] : [check(Array.isArray(news) && !news.length, 'No major news in the next 4 hours', news ? 'Major news is due within 4 hours' : 'The news could not be checked', true)]),
     ...(closed ? [check(false, '', 'This market is closed now', true)] : []),
