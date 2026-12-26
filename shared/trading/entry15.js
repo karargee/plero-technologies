@@ -67,7 +67,7 @@ const SPAN = 900_000;
  * `trigger`), 'confirmed' (enter now), 'weak' (the confirmation candle passed fewer than 2 of the 3 quality checks),
  * 'costly', 'cancelled', 'expired', 'won' or 'lost'.
  */
-export function entry15(t, low, { spread = 0, since = 0, after = 0 } = {}) {
+export function entry15(t, low, { spread = 0, since = 0, after = 0, aim = null } = {}) {
   const done = low?.slice(0, -1) ?? [];
   if (done.length < 30) return null;
   const s = t.side === 'buy' ? 1 : -1;
@@ -104,7 +104,10 @@ export function entry15(t, low, { spread = 0, since = 0, after = 0 } = {}) {
       if ((x.close - stop) * s < ENTRY15.least * a) stop = x.close - s * ENTRY15.least * a;
       const entry = x.close;
       const risk = (entry - stop) * s;
-      const target = entry + s * ENTRY15.target * risk;
+      // aim: an optional take profit from the bigger chart, given the entry and stop. null means there is no room.
+      const aimed = aim ? aim(entry, stop) : undefined;
+      if (aimed === null) return { state: 'noroom', at: x.time + SPAN, entry, stop, level: t.near };
+      const target = aimed ?? entry + s * ENTRY15.target * risk;
       const tp1 = entry + s * ENTRY15.first * risk;
       const at = x.time + SPAN;
       // The quality of the confirmation. Over the test, trades with at least 2 of these did clearly better.

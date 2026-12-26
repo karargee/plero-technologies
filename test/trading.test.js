@@ -1009,3 +1009,22 @@ test('Check my trade rules at the confirmation: best hours, the day already move
   assert.match(failed({ ...base, model: 'trendline' })[0], /trendline/);
   assert.match(failed({ ...base, pool: 1.2 })[0], /equal highs/);
 });
+
+test('top-down: trend on the daily and 4 hour charts, zones that have held, and no trade without both', async () => {
+  const { trendOf, zonesOf, topdownRead } = await import('../shared/trading/topdown.js');
+  const H4 = 14_400_000;
+  // A rising zigzag: three up, two down, ending with a forming candle.
+  const path = [];
+  for (let i = 0; i < 120; i++) path.push(100 + i * 0.4 + [0, 1, 2, 1.2, 0.4][i % 5]);
+  const bars = (p, step) => p.map((x, i) => { const o = i ? p[i - 1] : x; return { time: i * step, open: o, close: x, high: Math.max(o, x) + 0.2, low: Math.min(o, x) - 0.2 }; });
+  const up = bars(path, H4);
+  assert.equal(trendOf(up), 1);
+  assert.equal(trendOf(bars(path.map((x) => -x), H4)), -1);
+  const zones = zonesOf(up, 1);
+  assert.ok(zones.length > 0);
+  const now = up.at(-2).close;
+  assert.ok(zones.every((z) => z.near < now && z.far < z.near), 'demand zones sit under the price');
+  // The daily goes down while the 4 hour goes up: no trade.
+  const r = topdownRead({ '15m': bars(path, 900_000), '4h': up, '1D': bars(path.map((x) => -x), 86_400_000) });
+  assert.equal(r.state, 'no trend');
+});

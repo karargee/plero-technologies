@@ -9,6 +9,7 @@ import { toolList } from '../../shared/trading/tools.js';
 import { explainTrade, moneyFor } from '../../shared/trading/explain.js';
 import { ENTRY15, ENTRY15_PAST, BEST_HOURS, STRATEGY_PAST } from '../../shared/trading/entry15.js';
 import { modelNames } from '../../shared/trading/models.js';
+import { TOPDOWN_PAST } from '../../shared/trading/topdown.js';
 
 const box = (...kids) => $('result').replaceChildren(h('div', { class: `result ${strictOn() ? 'strict' : ''}`, id: 'verdict' }, kids));
 // Check my trade now shows one trade only: the best strict one, entered on its 15 minute confirmation.
@@ -371,7 +372,7 @@ function chat(ask) {
 
 const trends = { up: ['bullish', 'Up'], down: ['bearish', 'Down'], sideways: ['', 'Sideways'], unclear: ['', 'Unclear'] };
 // The one trade in a word: its side, and whether to enter now or wait for the 15 minute confirmation.
-const bestWord = (a) => { const t = bestOf(a); return t ? `${cap(t.side)}, ${t.entry15?.state === 'confirmed' && !t.entry15.chase ? 'now' : 'wait'}` : 'None now'; };
+const bestWord = (a) => { const p = pickOf(a); return p ? `${cap(p.side)}, ${p.go ? 'now' : 'wait'}` : 'None now'; };
 
 // The band at the top, once the full reading is there.
 const head = (a) => h('section', { class: `verdict ${a.bias}` },
@@ -380,8 +381,8 @@ const head = (a) => h('section', { class: `verdict ${a.bias}` },
 
 // The same band from live prices only, before or without a reading.
 const quickHead = (a, text) => {
-  const t = bestOf(a);
-  const go = t?.entry15?.state === 'confirmed' && !t.entry15.chase;
+  const t = pickOf(a);
+  const go = t?.go;
   const way = t ? { buy: 'bullish', sell: 'bearish' }[t.side] : 'neutral';
   const say = !t ? ': no trade worth taking now' : go ? `: ${t.side} now` : `: ${t.side} setup, wait for 15 minutes`;
   return h('section', { class: `verdict ${way}` },
@@ -594,7 +595,73 @@ function everyStrategy(a) {
 }
 
 // A button that jumps down to every strategy's trade, so the list is easy to find.
-const strategiesButton = (a) => a.strategies?.length > 0 && h('button', { class: 'btn', type: 'button', onclick: () => root.querySelector('.every')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }, `See all ${a.strategies.length} strategies and why`);
+const strategiesButton = (a) => a.strategies?.length > 0 && h('button', { class: 'btn', type: 'button', onclick: () => { const more = root.querySelector('details.more'); if (more) more.open = true; root.querySelector('.every')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }, `See all ${a.strategies.length} strategies and why`);
+
+// Everything that is not the answer, folded away under one heading.
+const moreDetails = (...kids) => h('details', { class: 'more' }, h('summary', {}, 'More details: every strategy, the test results and the indicators'), h('div', { class: 'ways' }, kids));
+
+// The two engines: the strict one (bestOf) and the top-down one. The one further along wins; strict wins a tie.
+const tdRank = { confirmed: 0, watching: 1, wait: 2 };
+const tdAlive = (td) => td?.zone && td.state in tdRank && !(td.state === 'confirmed' && td.chase);
+function pickOf(a) {
+  if (!a.action) return null;
+  const t = bestOf(a);
+  const td = tdAlive(a.topdown) ? a.topdown : null;
+  const strictRank = t ? (rankOf(t) > 2 ? 3 : rankOf(t)) : 9;
+  if (td && tdRank[td.state] < strictRank) return { kind: 'topdown', side: td.side, go: td.state === 'confirmed', td };
+  if (t) return { kind: 'strict', side: t.side, go: t.entry15?.state === 'confirmed' && !t.entry15.chase, t };
+  return null;
+}
+
+// The top-down trade: the trend on the daily and 4 hour charts, the zone, and the 15 minute entry.
+function topdownCard(td, a) {
+  const chart = a.charts['15m'];
+  const d = digitsFor(chart ?? a.today);
+  const buy = td.side === 'buy';
+  const past = buy ? 'above' : 'below';
+  const go = td.state === 'confirmed';
+  const plan = td.entry ? td : td.about;
+  const est = !td.entry && plan ? ', about' : '';
+  const word = { 1: 'up', [-1]: 'down', 0: 'unclear' };
+  const steps = [
+    [`The daily and 4 hour charts both go ${word[td.trend.day]}`, true],
+    [`A 4 hour ${buy ? 'demand' : 'supply'} zone that has held: ${price(td.zone.near, d)} to ${price(td.zone.far, d)}`, true],
+    [`Price pulls back into the zone`, td.state !== 'wait'],
+    [`A 15 minute candle closes ${past} the ${buy ? 'highs' : 'lows'} of the 3 before it, and passes 2 of the 3 quality checks`, go],
+    [`Stop past the ${buy ? 'lowest' : 'highest'} point since the touch. At TP1 move the stop to the entry. TP2 is the next zone on the bigger chart`, false],
+  ];
+  const line = {
+    wait: () => `Wait for price to come back to the zone at ${price(td.zone.near, d)}. Do not ${td.side} before that.`,
+    watching: () => `Price is in the zone. ${cap(td.side)} only when a 15 minute candle closes ${past} ${price(td.trigger, d)}, before ${clock(td.until)}.`,
+    confirmed: () => `Confirmed at ${clock(td.at)}. ${cap(td.side)} near ${price(td.entry, d)}, stop ${price(td.stop, d)}. At TP1 ${price(td.tp1, d)} move the stop to the entry. TP2 ${price(td.target, d)}.`,
+  }[td.state]();
+  const row = (name, p, cls) => p !== undefined && h('div', { class: cls }, h('dt', {}, name), h('dd', { class: 'num' }, price(p, d)));
+  const picture = chart && {
+    made: Date.now(), market: chart.symbol, sub: '15 minute chart: the top-down entry', digits: digitsFor(chart), tone: go ? td.side : 'wait',
+    label: go ? `${td.side.toUpperCase()} NOW` : td.state === 'watching' ? 'WATCH 15 MIN' : 'WAIT FOR THE ZONE', bars: chart.candles.map((c) => [c.open, c.high, c.low, c.close]),
+    zones: plan ? [[plan.entry, plan.target, 1], [plan.entry, plan.stop, 0]] : [],
+    path: plan ? [plan.entry, plan.target] : undefined,
+    levels: [
+      ...(plan ? [[est ? `TP2${est}` : 'TP2: next zone', plan.target, 'up'], [`TP1${est}, stop to entry`, plan.tp1, 'up']] : []),
+      [td.state === 'watching' ? `Entry: a close ${past} this` : `Zone: entry${est}`, plan ? plan.entry : td.zone.near, 'entry'],
+      ['Price now', chart.last, 'now'],
+      ...(plan ? [[`Stop loss${est}`, plan.stop, 'down']] : []),
+    ],
+    foot: go ? `Confirmed at ${clock(td.at)}. TP2 at the next zone` : 'Top-down: daily and 4 hour trend, 4 hour zone, 15 minute entry',
+  };
+  const P = TOPDOWN_PAST;
+  return h('article', { class: `side-card ${td.side} best` },
+    h('header', {}, h('h3', {}, cap(td.side)), h('span', { class: 'badge' }, go ? 'Confirmed on 15 minutes' : 'Top-down: wait')),
+    h('section', { class: `entry15 ${go ? 'go' : ''}`, 'data-state': td.state },
+      h('p', { class: 'short' }, h('b', {}, 'Now: '), line),
+      picture && tradeCard(picture),
+      h('ol', { class: 'steps' }, steps.map(([text, done]) => h('li', { class: done ? 'done' : '' }, text))),
+      plan && h('dl', { class: 'orders' }, row(`Entry${est}`, plan.entry, ''), row(`Stop loss${est}`, plan.stop, 'loss'), row(`TP1${est}: move stop to entry`, plan.tp1, 'gain'), row(est ? `TP2${est}` : 'TP2: next zone', plan.target, 'gain')),
+      est && h('p', { class: 'hint' }, 'These prices are an estimate, so you can see where the zones will be. Do not place the order yet: the 15 minute confirmation sets the real entry and stop.'),
+      moneyBox(plan ? Number((((plan.target - plan.entry) / (plan.entry - plan.stop)) || 1.5).toFixed(1)) : ENTRY15.target),
+      h('p', { class: 'hint' }, `Top-down was replayed every 15 minutes over the same 24 markets, March to December 2026, with the spread paid: ${P.n} trades, ${P.first}% reached TP1, average ${P.average >= 0 ? '+' : ''}${P.average} for every 1 risked (give or take ${P.margin}). Used together with the strict trades it gave ${P.both.n} trades at the same quality, ${P.both.total} times the risk over the year instead of ${P.both.alone}. No trade is sure: risk about 1% a trade.`),
+      td.entry && saveButton(() => ({ market: a.today.symbol, symbol: a.today.id, side: buy ? 'long' : 'short', entry: td.entry, stop: td.stop, target: td.target, method: 'Top-down, 15 minute entry', frame: '15m', grade: 'B' }), picture)));
+}
 
 // With no trade to take, the closest idea is still drawn with its zone, entry, stop loss and take profits, so the
 // visitor can see where it would be and watch it. It is marked clearly as not ready.
@@ -610,26 +677,37 @@ function closestPlan(t, a) {
 
 function bestBody(a) {
   if (!a.action) return h('div', { class: 'ways' }, h('div', { class: 'no-trade' }, h('h3', {}, 'No trade now'), h('p', {}, 'Live prices for this market did not load. Try again in a moment, or search the other markets.'), searchButton('main')));
-  const t = bestOf(a);
+  const pick = pickOf(a);
+  const t = pick?.kind === 'strict' ? pick.t : null;
   const dead = [...strictOf(a, 'pass'), ...strictOf(a, 'later')].find((x) => rankOf(x) >= 99);
   const near = closest(a);
+  const synthNote = a.today.synthetic && h('p', { class: 'late' }, /boom|crash/i.test(a.today.symbol) ? `Boom and Crash spike without warning. In the test they reached TP1 ${ENTRY15_PAST.groups.boomCrash[1]}% of the time, but a single spike can take the stop at once. Keep the size very small.` : `This index comes from a random number generator. It is not steered against you, but nothing on the chart can see the next move for sure. In the test Volatility indices reached TP1 ${ENTRY15_PAST.groups.volatility[1]}% of the time and came out about even. Keep the size small.`);
+  if (pick?.kind === 'topdown') {
+    const go = pick.go;
+    return h('div', { class: 'ways' }, ownTrade(a),
+      h('div', { class: `winner ${go ? 'buy' : ''}` }, h('h3', {}, go ? `${cap(pick.side)} now: confirmed on 15 minutes` : `The best trade here: ${pick.side}, but wait for the 15 minute confirmation`),
+        h('p', {}, go ? 'The daily and 4 hour trends agree, price came back to a 4 hour zone, and the 15 minute candle confirmed it. Enter near the entry, and move your stop to the entry at TP1.' : 'Do not enter yet. Follow the steps below: no confirmation means no trade.')),
+      synthNote,
+      h('div', { class: 'duo single' }, topdownCard(pick.td, a)),
+      h('div', { class: 'actions' }, searchButton(''), strategiesButton(a)),
+      moreDetails(everyStrategy(a), entryRecord(), toolPanel(a)));
+  }
   if (!t) {
     return h('div', { class: 'ways' }, ownTrade(a),
       h('div', { class: 'no-trade' }, h('h3', {}, `No trade worth taking on ${a.today.symbol} now`),
         h('p', {}, dead ? `There was a setup here, but ${entryLine(dead, digitsFor(a.charts[dead.frame])).replace(/^./, (c) => c.toLowerCase())}` : 'Plero only shows a trade when it passes every strict check and then confirms on the 15 minute chart. Most of the time a market has none. That is the point: no trade is better than a bad one.'),
         h('div', { class: 'actions' }, searchButton('main'), strategiesButton(a)),
         near && [h('h4', {}, `The closest idea here: ${near.side}, ${near.name.toLowerCase()}, ${near.frame} chart. Not ready because:`), checkList(near.strict.filter((c) => !c.ok)), closestPlan(near, a)]),
-      everyStrategy(a), entryRecord(), toolPanel(a));
+      moreDetails(everyStrategy(a), entryRecord(), toolPanel(a)));
   }
-  const go = t.entry15?.state === 'confirmed' && !t.entry15.chase;
+  const go = pick.go;
   return h('div', { class: 'ways' }, ownTrade(a),
     h('div', { class: `winner ${go ? 'buy' : ''}` }, h('h3', {}, go ? `${cap(t.side)} now: confirmed on 15 minutes` : `The best trade here: ${t.side}, but wait for the 15 minute confirmation`),
       h('p', {}, go ? 'Every strict check passed and the 15 minute candle confirmed it. Enter near the entry, and move your stop to the entry at TP1.' : 'Do not enter yet. Follow the steps in the 15 minute box: no confirmation means no trade.')),
-    a.today.synthetic && h('p', { class: 'late' }, /boom|crash/i.test(a.today.symbol) ? `Boom and Crash spike without warning. In the test they reached TP1 ${ENTRY15_PAST.groups.boomCrash[1]}% of the time, but a single spike can take the stop at once. Keep the size very small.` : `This index comes from a random number generator. It is not steered against you, but nothing on the chart can see the next move for sure. In the test Volatility indices reached TP1 ${ENTRY15_PAST.groups.volatility[1]}% of the time and came out about even. Keep the size small.`),
+    synthNote,
     h('div', { class: 'duo single' }, strictCard(t, a)),
     h('div', { class: 'actions' }, searchButton(''), strategiesButton(a)),
-    everyStrategy(a),
-    toolPanel(a));
+    moreDetails(everyStrategy(a), entryRecord(), toolPanel(a)));
 }
 
 let result = null; // the trades on the page, so that the switch can change them at once
@@ -642,7 +720,7 @@ export function setStrict(on) {
 }
 
 
-const titleOf = (a) => (bestOf(a) ? 'The best trade now' : 'No trade now');
+const titleOf = (a) => (pickOf(a) ? 'The best trade now' : 'No trade now');
 
 function trades(a) {
   const made = {}; // each view is made once, so its pictures are drawn and kept once
@@ -692,6 +770,13 @@ export async function strictSearch(stale) {
         const say = (t) => `${cap(t.side)}, ${t.name.toLowerCase()}, ${t.frame} chart, grade ${t.grade}. ${t.entry15 ? entryLine(t, digitsFor(a.charts[t.frame])) : t.ready ? 'The signal is there now.' : `Wait for ${price(t.near, digitsFor(a.charts[t.frame]))}.`}`;
         state = pass.length ? 'pass' : later.length ? 'later' : 'no';
         text = pass.length ? pass.map(say).join(' ') : later.length ? `${say(later[0])} ${missing(later[0])}.` : near ? `${missing(near)}.` : 'No trade near the price.';
+        // The top-down engine counts too, when the strict one has nothing better.
+        const pick = pickOf(a);
+        if (pick?.kind === 'topdown') {
+          const td = pick.td;
+          state = pick.go ? 'pass' : 'later';
+          text = `${cap(td.side)}, top-down: the daily and 4 hour trends agree and price is ${td.state === 'wait' ? 'coming back to' : 'at'} a 4 hour zone. ${pick.go ? 'Confirmed on 15 minutes now.' : 'Wait for the 15 minute confirmation.'}`;
+        }
         if (a.today.synthetic && state !== 'no') text += ' Random index, so no proven edge.';
       } catch {
         if (!second) {
