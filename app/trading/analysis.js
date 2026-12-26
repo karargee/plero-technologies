@@ -593,6 +593,21 @@ function everyStrategy(a) {
     idle.length > 0 && h('p', { class: 'hint' }, `Nothing near the price now: ${idle.join(', ')}.`));
 }
 
+// A button that jumps down to every strategy's trade, so the list is easy to find.
+const strategiesButton = (a) => a.strategies?.length > 0 && h('button', { class: 'btn', type: 'button', onclick: () => root.querySelector('.every')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }, `See all ${a.strategies.length} strategies and why`);
+
+// With no trade to take, the closest idea is still drawn with its zone, entry, stop loss and take profits, so the
+// visitor can see where it would be and watch it. It is marked clearly as not ready.
+function closestPlan(t, a) {
+  const d = digitsFor(a.charts[t.frame]);
+  const view = { ...sideView(t, a), label: `${t.side.toUpperCase()}: NOT READY`, tone: 'wait' };
+  const row = (name, p, cls) => h('div', { class: cls }, h('dt', {}, name), h('dd', { class: 'num' }, price(p, d)));
+  return h('div', { class: 'closest-plan' },
+    tradeCard(view),
+    h('dl', { class: 'orders' }, row('Entry zone', t.entry, ''), row('Stop loss (SL)', t.stop, 'loss'), t.targets.map((x, i) => row(`Take profit ${i + 1} (TP${i + 1})`, x.price, 'gain'))),
+    h('p', { class: 'hint' }, 'This is where the trade would be. Do not place it yet: it becomes a trade only when the checks above pass and the 15 minute chart confirms it. Check this market again later.'));
+}
+
 function bestBody(a) {
   if (!a.action) return h('div', { class: 'ways' }, h('div', { class: 'no-trade' }, h('h3', {}, 'No trade now'), h('p', {}, 'Live prices for this market did not load. Try again in a moment, or search the other markets.'), searchButton('main')));
   const t = bestOf(a);
@@ -602,8 +617,8 @@ function bestBody(a) {
     return h('div', { class: 'ways' }, ownTrade(a),
       h('div', { class: 'no-trade' }, h('h3', {}, `No trade worth taking on ${a.today.symbol} now`),
         h('p', {}, dead ? `There was a setup here, but ${entryLine(dead, digitsFor(a.charts[dead.frame])).replace(/^./, (c) => c.toLowerCase())}` : 'Plero only shows a trade when it passes every strict check and then confirms on the 15 minute chart. Most of the time a market has none. That is the point: no trade is better than a bad one.'),
-        h('div', { class: 'actions' }, searchButton('main')),
-        near && [h('h4', {}, `The closest idea here: ${near.side}, ${near.name.toLowerCase()}, ${near.frame} chart. Not ready because:`), checkList(near.strict.filter((c) => !c.ok))]),
+        h('div', { class: 'actions' }, searchButton('main'), strategiesButton(a)),
+        near && [h('h4', {}, `The closest idea here: ${near.side}, ${near.name.toLowerCase()}, ${near.frame} chart. Not ready because:`), checkList(near.strict.filter((c) => !c.ok)), closestPlan(near, a)]),
       everyStrategy(a), entryRecord(), toolPanel(a));
   }
   const go = t.entry15?.state === 'confirmed' && !t.entry15.chase;
@@ -612,7 +627,7 @@ function bestBody(a) {
       h('p', {}, go ? 'Every strict check passed and the 15 minute candle confirmed it. Enter near the entry, and move your stop to the entry at TP1.' : 'Do not enter yet. Follow the steps in the 15 minute box: no confirmation means no trade.')),
     a.today.synthetic && h('p', { class: 'late' }, /boom|crash/i.test(a.today.symbol) ? `Boom and Crash spike without warning. In the test they reached TP1 ${ENTRY15_PAST.groups.boomCrash[1]}% of the time, but a single spike can take the stop at once. Keep the size very small.` : `This index comes from a random number generator. It is not steered against you, but nothing on the chart can see the next move for sure. In the test Volatility indices reached TP1 ${ENTRY15_PAST.groups.volatility[1]}% of the time and came out about even. Keep the size small.`),
     h('div', { class: 'duo single' }, strictCard(t, a)),
-    h('div', { class: 'actions' }, searchButton('')),
+    h('div', { class: 'actions' }, searchButton(''), strategiesButton(a)),
     everyStrategy(a),
     toolPanel(a));
 }

@@ -6,8 +6,8 @@ import { atr } from './indicators.js';
 export const ENTRY15 = {
   look: 3, // the candles whose highs the confirmation must close above
   window: 16, // 15 minute candles to wait after price reaches the place: 4 hours
-  room: 0.15, // extra room past the extreme, in normal 15 minute candles
-  least: 0.6, // the smallest stop, in normal 15 minute candles, so normal noise does not take it out
+  room: 0.3, // extra room past the extreme, in normal 15 minute candles (0.15 was hit more often by small spikes)
+  least: 1, // the smallest stop, in normal 15 minute candles, so normal noise does not take it out (0.6 did worse in every quarter)
   strong: 0.7, // a strong close: in the top 30% of its candle (the bottom 30%, for a sell)
   wick: 0.5, // a rejection: a wick at least half a normal candle long, in the 6 candles up to the confirmation
   near: 1.5, // close to the level: the confirmation closes within 1.5 normal candles of it
@@ -21,16 +21,16 @@ export const ENTRY15 = {
 // synthetics Deriv gives no spread, so about 8% of a normal 15 minute candle was used. With the four rules (best hours,
 // the day's move, no trendlines, no equal highs in the way) on. 'all' is the same replay without them.
 export const ENTRY15_PAST = {
-  n: 506, from: 'March', to: 'December 2026', markets: 24, first: 53, second: 37, average: 0.06, margin: 0.05, monthsAhead: 8, months: 10,
+  n: 509, from: 'March', to: 'December 2026', markets: 24, first: 53, second: 38, average: 0.09, margin: 0.05, monthsAhead: 8, months: 10,
   all: { n: 1122, first: 48, average: -0.01 },
-  groups: { forex: [88, 63, 0.26], volatility: [238, 48, -0.05], stepJump: [42, 57, 0.19], boomCrash: [117, 55, 0.14], btc: [11, 36, -0.41], gold: [10, 40, -0.06] },
+  groups: { forex: [96, 59, 0.27], volatility: [234, 50, -0.02], stepJump: [42, 60, 0.29], boomCrash: [116, 55, 0.15], btc: [11, 36, -0.55], gold: [10, 40, -0.06] },
 };
 
 // The same replay, by strategy: [trades, % that reached TP1, average per 1 risked]. Trendline is from the replay
 // without the new rules, since they now skip it.
 export const STRATEGY_PAST = {
-  fvg: [79, 54, 0.12], retest: [53, 51, -0.05], counterline: [150, 54, 0.04], trendline: [142, 41, -0.19], pullback: [29, 41, -0.1], level: [75, 57, 0.14],
-  sweep: [16, 75, 0.74], zone: [30, 47, 0.08], breaker: [13, 54, 0.31], eqsweep: [2, 0, -1.01], breakout: [32, 53, 0.16], pdl: [17, 41, -0.26], ote: [10, 30, -0.59], orderblock: [7, 43, -0.39],
+  fvg: [78, 55, 0.15], retest: [53, 51, -0.05], counterline: [150, 54, 0.07], trendline: [142, 41, -0.19], pullback: [31, 45, 0], level: [75, 60, 0.17],
+  sweep: [16, 75, 0.65], zone: [32, 47, 0.12], breaker: [13, 54, 0.31], eqsweep: [2, 0, -1.01], breakout: [32, 53, 0.17], pdl: [17, 35, -0.23], ote: [10, 30, -0.58], orderblock: [7, 43, -0.39],
 };
 
 // Forex, gold and BTC: confirmations from 07:00 to 16:00 UTC (08:00 to 17:00 in Nigeria), when London trades,
