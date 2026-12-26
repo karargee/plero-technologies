@@ -13,7 +13,6 @@ import { candleTable } from '../server/trading/claude.js';
 import pastYears from '../shared/trading/history.js';
 import { breakEven, pastOf, winRate } from '../shared/trading/winrate.js';
 import { grader } from '../shared/trading/grade.js';
-import { trendOf, findSetup, afoRead } from '../shared/trading/afo.js';
 import { background, factorsAt, group } from '../shared/trading/factors.js';
 import { fundamentalView, reportMarkets } from '../shared/trading/view.js';
 import { brief, newsFor, readBis, readCalendar, readFeed, readPositions, readYields } from '../server/trading/fundamentals.js';
@@ -869,59 +868,6 @@ test('late evening and Friday afternoon entries wait', async () => {
   assert.equal(strictState({ strict: strictChecks(trade, { ...market, synthetic: true, now: at(0, 22) }) }), 'pass');
 });
 
-test('the SNR page finds fresh body levels on both sides and reads the storyline', async () => {
-  const { levelsOf, snrMap, withStory } = await import('../shared/trading/snr.js');
-  const f = { '1D': market(21, 300), '4h': market(22, 300), '1h': market(23, 300), '15m': market(24, 300) };
-  const m = snrMap(f);
-  assert.ok(m.story && ['up', 'down', 'sideways'].includes(m.story.week));
-  let both = 0;
-  for (const [frame, l] of Object.entries(m.levels)) {
-    assert.ok(l, frame);
-    for (const s of l.support) assert.ok(s.price < l.last && ['v', 'flip'].includes(s.kind) && s.away >= 0, frame);
-    for (const r of l.resistance) assert.ok(r.price > l.last && ['v', 'flip'].includes(r.kind), frame);
-    // Nearest first.
-    assert.deepEqual(l.support.map((s) => s.price), [...l.support.map((s) => s.price)].sort((a, b) => b - a));
-    if (l.support.length && l.resistance.length) both += 1;
-  }
-  assert.ok(both >= 1);
-  assert.equal(levelsOf(market(25, 40)), null);
-  assert.deepEqual(['buy', 'sell'].map((s) => withStory({ week: 'up', day: 'up' }, s)), ['with', 'against']);
-  assert.equal(withStory({ week: 'up', day: 'sideways' }, 'buy'), 'mixed');
-  assert.equal(withStory(null, 'buy'), 'unknown');
-});
-
-test('the MSNR routine marks levels by its rules, and its trades look only backwards', async () => {
-  const { tracker, storyline, playRoutine, planNow } = await import('../shared/trading/msnr.js');
-  const bar = (open, close, high = Math.max(open, close) + 0.1, low = Math.min(open, close) - 0.1, time = 0) => ({ open, close, high, low, time });
-  // Rising then falling: an A level at 101. Falling then rising: a V level at 99.5.
-  const c = [bar(100, 101), bar(101, 100.2), bar(100.2, 99.5), bar(99.5, 100.4), bar(100.4, 100.6, 100.9, 100.3)];
-  const t = tracker(c);
-  for (let k = 1; k < c.length; k++) t.add(k);
-  assert.deepEqual(t.live.map((l) => [l.kind, l.role, l.price, l.fresh]), [['A', 'resistance', 101, true], ['V', 'support', 99.5, true]]);
-  // A wick reaches the A level: it is no longer fresh. A close above it: it becomes fresh support.
-  c.push(bar(100.6, 100.8, 101.05, 100.5)); t.add(5);
-  assert.equal(t.live[0].fresh, false);
-  c.push(bar(100.8, 101.4)); t.add(6);
-  assert.deepEqual([t.live[0].role, t.live[0].fresh, t.live[0].kind], ['support', true, 'A-flip']);
-  // A daily bounce from fresh support makes the storyline up.
-  const day = [bar(100, 99), bar(99, 100), bar(100, 100.5), bar(100.5, 100.2), bar(100.2, 100.6, 100.7, 98.9)];
-  assert.equal(storyline(day).way, 'up');
-  // The trades on random candles never use a later price: cutting the future off keeps every earlier trade.
-  let seed = 3;
-  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  let p = 100;
-  const low = Array.from({ length: 3000 }, (_, i) => { const o = p; p += (rnd() - 0.5) * 0.4; return { time: i * 3_600_000, open: o, close: p, high: Math.max(o, p) + rnd() * 0.1, low: Math.min(o, p) - rnd() * 0.1 }; });
-  const groupBy = (n) => { const out = []; for (let i = 0; i + n <= low.length; i += n) { const g = low.slice(i, i + n); out.push({ time: g[0].time, open: g[0].open, close: g.at(-1).close, high: Math.max(...g.map((x) => x.high)), low: Math.min(...g.map((x) => x.low)) }); } return out; };
-  const all = playRoutine({ day: groupBy(24), h4: groupBy(4), low, lowSpan: 3_600_000 });
-  assert.ok(all.length > 3 && all.every((x) => x.rr >= 1.5 && (x.side === 'buy' ? x.stop < x.entry && x.target > x.entry : x.stop > x.entry && x.target < x.entry)));
-  const cutAt = all[Math.floor(all.length / 2)].time + 300 * 3_600_000;
-  const cut = (list, span) => list.filter((x) => x.time + span <= cutAt);
-  const early = playRoutine({ day: cut(groupBy(24), 86_400_000), h4: cut(groupBy(4), 14_400_000), low: cut(low, 3_600_000), lowSpan: 3_600_000 });
-  const before = all.filter((x) => x.time < cutAt - 210 * 3_600_000);
-  assert.deepEqual(early.slice(0, before.length).map((x) => [x.time, x.entry]), before.map((x) => [x.time, x.entry]));
-  assert.deepEqual(planNow({ story: { way: 'none' } }), { state: 'no story' });
-});
-
 test('the strict 15 minute entry waits for price, then for a close past the last 3 highs, and looks only backwards', async () => {
   const { entry15, ENTRY15 } = await import('../shared/trading/entry15.js');
   const M = 900_000;
@@ -960,27 +906,6 @@ test('the strict 15 minute entry waits for price, then for a close past the last
   const flipC = c.slice(0, 44).map((x) => ({ time: x.time, open: -x.open, close: -x.close, high: -x.low, low: -x.high }));
   const s = entry15({ side: 'sell', ready: false, near: -100, cancel: -99.5, entry: -100 }, forming(flipC));
   assert.deepEqual([s.state, s.entry], ['confirmed', -101.3]);
-});
-
-test('AirForexOne: trend, breakout and the 0.618 pullback', () => {
-  const bars = (path, step) => path.map((p, i) => { const o = i ? path[i - 1] : p; return { time: i * step, open: o, close: p, high: Math.max(o, p) + 0.1, low: Math.min(o, p) - 0.1 }; });
-  const up = Array.from({ length: 80 }, (_, i) => 100 + i);
-  assert.equal(trendOf(bars(up, 864e5)), 1);
-  assert.equal(trendOf(bars(up.map((x) => -x), 864e5)), -1);
-  assert.equal(trendOf(bars(up.slice(0, 30), 864e5)), 0); // too little history
-  const p = [];
-  for (let i = 0; i < 90; i++) p.push(100 + (i % 6 < 3 ? i % 6 : 6 - (i % 6)) * 0.3);
-  p.push(100.5, 101.2, 102.5, 104, 106);
-  const s = findSetup(bars(p, 36e5), 1);
-  assert.deepEqual([s.broke, s.base, s.peak, s.big], [101, 100.2, 106.1, true]);
-  assert.ok(Math.abs(s.levels[0.618] - 102.4538) < 1e-9);
-  // A sell is the mirror image: the Fibonacci runs from the high down to the low.
-  const m = findSetup(bars(p.map((x) => -x), 36e5), -1);
-  assert.deepEqual([m.broke, m.base, m.peak, m.big], [-101, -100.2, -106.1, true]);
-  assert.ok(Math.abs(m.levels[0.618] + 102.4538) < 1e-9 && m.levels[1] > m.levels[0]);
-  // The daily and 4 hour disagree: no trade.
-  const r = afoRead({ '1D': bars(up, 864e5), '4h': bars(up.map((x) => -x), 144e5), '1h': bars(p, 36e5), '15m': bars(p, 9e5) });
-  assert.equal(r.state, 'no trend');
 });
 
 test('Check my trade rules at the confirmation: best hours, the day already moved, trendlines and equal highs', async () => {

@@ -681,7 +681,11 @@ function bestBody(a) {
   const t = pick?.kind === 'strict' ? pick.t : null;
   const dead = [...strictOf(a, 'pass'), ...strictOf(a, 'later')].find((x) => rankOf(x) >= 99);
   const near = closest(a);
-  const synthNote = a.today.synthetic && h('p', { class: 'late' }, /boom|crash/i.test(a.today.symbol) ? `Boom and Crash spike without warning. In the test they reached TP1 ${ENTRY15_PAST.groups.boomCrash[1]}% of the time, but a single spike can take the stop at once. Keep the size very small.` : `This index comes from a random number generator. It is not steered against you, but nothing on the chart can see the next move for sure. In the test Volatility indices reached TP1 ${ENTRY15_PAST.groups.volatility[1]}% of the time and came out about even. Keep the size small.`);
+  // Synthetics: half the usual size, and Volatility 75 was the weakest market in both engines' replays.
+  const synthNote = a.today.synthetic && h('p', { class: 'late' }, /volatility 75/i.test(a.today.symbol)
+    ? 'Careful: Volatility 75 was the weakest market in our replay of both engines (it lost overall). It comes from a random number generator, so nothing on the chart can see the next move for sure. If you trade it, use a quarter of your forex size, or pick another market.'
+    : /boom|crash/i.test(a.today.symbol) ? `Boom and Crash spike without warning. In the test they reached TP1 ${ENTRY15_PAST.groups.boomCrash[1]}% of the time, but a single spike can take the stop at once. Use half the size you would use on forex.`
+      : `This index comes from a random number generator. It is not steered against you, but nothing on the chart can see the next move for sure. In the test Volatility indices reached TP1 ${ENTRY15_PAST.groups.volatility[1]}% of the time and came out about even. Use half the size you would use on forex.`);
   if (pick?.kind === 'topdown') {
     const go = pick.go;
     return h('div', { class: 'ways' }, ownTrade(a),

@@ -12,7 +12,6 @@ const pages = [
   '/trading/strategies',
   '/trading/fundamentals',
   '/trading/research',
-  '/trading/snr',
   '/trading/journal',
   '/trading/risk',
   '/trading/chart',

@@ -8,7 +8,6 @@ import { strictChecks, strictState } from '../../shared/trading/strict.js';
 import { entry15, entryRules } from '../../shared/trading/entry15.js';
 import { topdownRead } from '../../shared/trading/topdown.js';
 import { toolTable } from '../../shared/trading/tools.js';
-import { snrMap } from '../../shared/trading/snr.js';
 import { grader } from '../../shared/trading/grade.js';
 import { fundamentalView } from '../../shared/trading/view.js';
 import { checkPosition, findTrades } from '../../shared/trading/models.js';
@@ -153,7 +152,7 @@ const currenciesIn = (name) => {
   return pair ? [pair[1], pair[2]] : ['USD'];
 };
 
-// only: one method's trades and nothing else, such as 'level' for the Malaysian SNR page.
+// only: one method's trades and nothing else.
 export async function place(analysis, { market, images, news, today: facts = {}, only = null }) {
   if (!analysis.is_chart) return analysis;
   let live = null;
@@ -166,7 +165,6 @@ export async function place(analysis, { market, images, news, today: facts = {},
   let mine = null;
   let view = null;
   let tools = null;
-  let snr = null;
   let topdown = null;
   try {
     const { groups, problem } = await markets();
@@ -190,7 +188,6 @@ export async function place(analysis, { market, images, news, today: facts = {},
       today = use ? pack(found.id, times.best, use) : packed;
       action = await bothSides(today, (use ?? data).candles, found.frames, analysis, view);
       const searched = findTrades(looked.byFrame, data.digits, spreads[data.symbol], grader(looked.byFrame, Boolean(data.synthetic))).filter((t) => !only || t.model === only);
-      if (only === 'level') snr = snrMap(looked.byFrame);
       trades = searched.map((t) => ({ ...shift(t, looked.byFrame[t.frame].length), past: data.synthetic ? null : pastOf(history, t, data.symbol) }));
       for (const f of new Set(trades.map((t) => t.frame))) charts[f] = chartFor(found.id, f, looked.byFrame[f], data);
       if (action) {
@@ -241,7 +238,7 @@ export async function place(analysis, { market, images, news, today: facts = {},
   });
   // Each strategy's own best trade, so the page can show what every one of them sees and why it was or was not taken.
   const strategies = only ? null : [...new Set(trades.map((t) => t.model).filter(Boolean))].map((m) => trades.find((t) => t.model === m));
-  if (action) return { ...analysis, setups, live, why, watch: null, action, today, times, charts, mine, view, tools, snr, strategies, topdown, trades: only ? trades.slice(0, 10) : pickTrades(trades) };
+  if (action) return { ...analysis, setups, live, why, watch: null, action, today, times, charts, mine, view, tools, strategies, topdown, trades: only ? trades.slice(0, 10) : pickTrades(trades) };
   if (setups.some((s) => s.plan)) return { ...analysis, setups, live, why, watch: null };
 
   // Nothing to place now, so show what would start a trade instead.

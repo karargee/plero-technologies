@@ -7,6 +7,9 @@ export default defineNuxtConfig({
   routeRules: {
     '/rates': { redirect: { to: '/gift-cards', statusCode: 301 } },
     '/how-it-works': { redirect: { to: '/deriv', statusCode: 301 } },
+    // These two tabs were folded into Check my trade's top-down engine.
+    '/trading/snr': { redirect: { to: '/trading', statusCode: 301 } },
+    '/trading/airforexone': { redirect: { to: '/trading', statusCode: 301 } },
     // Admin runs only in the browser and is hidden from search engines.
     '/admin/**': { ssr: false, headers: { 'X-Robots-Tag': 'noindex, nofollow' } },
     '/admin': { ssr: false, headers: { 'X-Robots-Tag': 'noindex, nofollow' } },
