@@ -733,7 +733,8 @@ test('the journal works out what the trader needs to know', () => {
 test('strict mode passes a trade only when every check does', async () => {
   const { strictChecks, strictExtras, strictMarkets, strictState } = await import('../shared/trading/strict.js');
   const trade = { grade: 'B', agree: 3, area: true, frame: '4h', side: 'buy', costly: false, ready: true };
-  const market = { synthetic: false, closed: false, news: [], better: 'buy', against: false };
+  // A Wednesday at 10:00 UTC, so the late-evening check never depends on when the tests run.
+  const market = { synthetic: false, closed: false, news: [], better: 'buy', against: false, now: Date.UTC(2026, 5, 10, 10, 0) };
   const state = (t, m) => strictState({ strict: strictChecks({ ...trade, ...t }, { ...market, ...m }) });
   assert.equal(state(), 'pass');
   assert.equal(state({ grade: 'A' }, { better: null }), 'pass');

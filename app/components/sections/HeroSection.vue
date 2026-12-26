@@ -14,6 +14,7 @@ const hero = computed(() => home.value.hero)
       <span class="a3" />
     </div>
     <div class="hero__grid-lines" aria-hidden="true" />
+    <HeroChart />
     <svg class="hero__wave" viewBox="0 0 1440 120" preserveAspectRatio="none" aria-hidden="true">
       <path d="M0 80 C 240 120 480 20 720 50 S 1200 110 1440 40 V120 H0Z" fill="currentColor" />
     </svg>

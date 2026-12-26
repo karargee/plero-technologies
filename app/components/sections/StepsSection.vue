@@ -25,6 +25,7 @@ const steps = computed(() => (tab.value === 'deposit' ? stepsDoc.value.deposit :
         </div>
       </div>
 
+      <MoneyFlow v-reveal :flow="tab" />
       <ol :key="tab" class="steps__list">
         <li v-for="(s, i) in steps" :key="s.title" class="step" :style="{ animationDelay: `${i * 90}ms` }">
           <span class="step__num">{{ String(i + 1).padStart(2, '0') }}</span>
