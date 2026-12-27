@@ -15,6 +15,7 @@ const { home } = useContent()
           <NuxtLink to="/plero-pay" class="btn btn--primary">Explore Plero Pay <AppIcon name="arrow" :size="18" /></NuxtLink>
           <NuxtLink to="/plero-pay#calculator" class="btn btn--ghost">Get a quote</NuxtLink>
         </div>
+        <ServicesOrbit v-reveal:zoom="240" class="pay-sec__orbit" />
       </div>
 
       <div class="pay-sec__cards">

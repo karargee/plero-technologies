@@ -10,13 +10,14 @@ const { site, home, images, bg } = useContent()
         <div class="cta__copy">
           <h2>{{ home.cta.title }}</h2>
           <p>{{ home.cta.text }}</p>
+          <div class="cta__actions">
+            <NuxtLink to="/deriv" class="btn btn--light">Deposit now</NuxtLink>
+            <a :href="site.contact.whatsapp" target="_blank" rel="noopener" class="btn btn--ghost-dark">
+              Chat on WhatsApp
+            </a>
+          </div>
         </div>
-        <div class="cta__actions">
-          <NuxtLink to="/deriv" class="btn btn--light">Deposit now</NuxtLink>
-          <a :href="site.contact.whatsapp" target="_blank" rel="noopener" class="btn btn--ghost-dark">
-            Chat on WhatsApp
-          </a>
-        </div>
+        <PhoneOrder class="cta__phone" />
       </div>
     </div>
   </section>
@@ -78,6 +79,10 @@ p {
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
+  margin-top: 26px;
+}
+.cta__phone {
+  position: relative;
 }
 @media (max-width: 860px) {
   .cta {
