@@ -62,6 +62,7 @@ onBeforeUnmount(() => {
         <p class="section-lead">{{ head.text }}</p>
       </div>
 
+      <CustomersMap v-reveal:zoom :reviews="testimonials" />
       <div v-if="testimonials.length" class="grid">
         <figure
           v-for="(t, i) in testimonials"

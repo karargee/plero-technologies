@@ -68,7 +68,7 @@ const lastY = raw.at(-1)!.c >= raw.at(-1)!.o ? last.top : last.bottom
   width: 100%;
   height: 46%;
   z-index: -1;
-  opacity: 0.55;
+  opacity: 0.85;
   mask-image: linear-gradient(90deg, transparent 0%, #000 30%, #000 96%, transparent 100%);
   pointer-events: none;
 }
@@ -145,8 +145,10 @@ const lastY = raw.at(-1)!.c >= raw.at(-1)!.o ? last.top : last.bottom
 }
 @media (max-width: 860px) {
   .hero-chart {
-    height: 30%;
-    opacity: 0.35;
+    /* On a phone the calculator sits under the text, so the chart goes behind the headline instead. */
+    inset: 150px 0 auto 0;
+    height: 300px;
+    opacity: 0.5;
   }
 }
 @media (prefers-reduced-motion: reduce) {
