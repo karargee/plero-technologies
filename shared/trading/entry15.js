@@ -129,7 +129,7 @@ export function entry15(t, low, { spread = 0, since = 0, after = 0, aim = null }
       // Too far from the entry to chase: past half the way to the target.
       const now = low.at(-1).close;
       const chase = (now - entry) * s > 0.5 * (target - entry) * s;
-      return { state: 'confirmed', at, entry, stop, target, tp1, rr: ENTRY15.target, chase, checks };
+      return { state: 'confirmed', at, entry, stop, target, tp1, rr: Math.round((((target - entry) * s) / risk) * 100) / 100, chase, checks };
     }
     if (q - Math.max(touch, done.findIndex((y) => y.time >= after)) >= ENTRY15.window) return { state: 'expired', at: x.time + SPAN, level: t.near };
   }
